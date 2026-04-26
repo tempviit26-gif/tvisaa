@@ -14,24 +14,15 @@ export const revalidate = 60;
  * Replaces 5 separate API round-trips with 1.
  */
 async function getHomepageData() {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-    if (!apiUrl) return null;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-
     try {
-        const res = await fetch(`${apiUrl}/products/homepage/all/`, {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/products/homepage/all/`, {
             next: { tags: ['hero', 'products', 'instagram'] },
-            signal: controller.signal,
         });
         if (!res.ok) return null;
         const json = await res.json();
         return json.data || null;
     } catch (e) {
         return null;
-    } finally {
-        clearTimeout(timeoutId);
     }
 }
 
