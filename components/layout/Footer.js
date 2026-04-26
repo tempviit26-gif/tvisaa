@@ -148,8 +148,8 @@ export default function Footer() {
               </p>
               <div className="space-y-2 sm:space-y-3 text-sm sm:text-[15px] text-[#5E554A] flex flex-col">
                 <a href="/about-us/" className="hover:text-[#B08A47] transition-colors duration-300">About Us</a>
-                <a href="/our-vision" className="hover:text-[#B08A47] transition-colors duration-300">Our Vision</a>
-                <a href="/our-mission" className="hover:text-[#B08A47] transition-colors duration-300">Our Mission</a>
+                {/* <a href="/our-vision" className="hover:text-[#B08A47] transition-colors duration-300">Our Vision</a>
+                <a href="/our-mission" className="hover:text-[#B08A47] transition-colors duration-300">Our Mission</a> */}
               </div>
             </div>
 
@@ -164,11 +164,11 @@ export default function Footer() {
 
             <div>
               <p className="mb-3 sm:mb-4 lg:mb-5 text-[10px] sm:text-[11px] uppercase tracking-[0.25em] sm:tracking-[0.35em] text-[#B79E7A]">
-                Shipping
+                Customer Care
               </p>
               <div className="space-y-2 sm:space-y-3 text-sm sm:text-[15px] text-[#5E554A] flex flex-col">
                 <a href="/shipping-delivery" className="hover:text-[#B08A47] transition-colors duration-300">Shipping & Delivery</a>
-                <a href="/tracker" className="hover:text-[#B08A47] transition-colors duration-300">Tracking</a>
+                {/* <a href="/tracker" className="hover:text-[#B08A47] transition-colors duration-300">Tracking</a> */}
                 <a href="/cash-on-delivery" className="hover:text-[#B08A47] transition-colors duration-300">Cash on Delivery</a>
               </div>
             </div>

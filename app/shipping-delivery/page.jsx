@@ -2,12 +2,12 @@
 import InfoPage from "@/components/footer/InfoPage";
 
 export default function ShippingDeliveryPage() {
-  return (
-    <InfoPage
-      eyebrow="Shipping"
-      title="Shipping & Delivery"
-      intro="We aim to deliver your order as quickly and safely as possible."
-      sections={[
+  const Pages = [
+    {
+      eyebrow:"Customer Care",
+      title:"Shipping & Delivery",
+      intro:"We aim to deliver your order as quickly and safely as possible.",
+      sections:[
         {
           list: [
             "Orders are processed within 1–2 business days",
@@ -16,7 +16,27 @@ export default function ShippingDeliveryPage() {
             "We ensure every piece is carefully packaged to reach you in perfect condition.",
           ],
         },
-      ]}
+      ]
+    },
+    {
+      // eyebrow:"Shipping",
+      title:"Tracking",
+      intro:"Once your order is shipped, you will receive a tracking link via email or WhatsApp.",
+      sections:[
+        {
+          paragraphs: [
+            "Use the tracking link shared with you after dispatch to monitor your delivery status.",
+            "If you have not received your tracking details yet, please allow 1–2 business days for order processing.",
+          ],
+        },
+      ]
+    }
+  ]
+  return (
+    <InfoPage
+      
+      pages={Pages}
+    
     />
   );
 }

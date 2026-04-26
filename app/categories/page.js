@@ -5,15 +5,24 @@ import { FiArrowRight } from 'react-icons/fi';
 export const revalidate = 86400;
 
 async function getCategories() {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    if (!apiUrl) return [];
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
     try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/categories/`, {
-            next: { tags: ['categories'] } // Allows on-demand revalidation from Django
+        const res = await fetch(`${apiUrl}/categories/`, {
+            next: { tags: ['categories'] }, // Allows on-demand revalidation from Django
+            signal: controller.signal,
         });
         if (!res.ok) return [];
         const data = await res.json();
         return data.data?.results || data.data || [];
     } catch (e) {
         return [];
+    } finally {
+        clearTimeout(timeoutId);
     }
 }
 

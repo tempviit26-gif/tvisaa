@@ -5,34 +5,52 @@ export const revalidate = 3600;
 
 // Pre-build product routes at deploy time using UUID primary keys
 export async function generateStaticParams() {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    if (!apiUrl) return [];
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
     try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/products/`);
+        const res = await fetch(`${apiUrl}/products/`, {
+            signal: controller.signal,
+        });
         if (!res.ok) return [];
         const data = await res.json();
         const products = data.data?.results || data.data || [];
         return products.map((p) => ({
-            id: String(p.id),  // UUID — must match Django route <uuid:pk>
+            id: String(p.id),
         }));
     } catch (e) {
         return [];
+    } finally {
+        clearTimeout(timeoutId);
     }
 }
 
 async function getProduct(slug) {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    if (!apiUrl) return null;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
     try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/products/${slug}/`, {
-            next: { tags: ['products'] }
+        const res = await fetch(`${apiUrl}/products/${slug}/`, {
+            next: { tags: ['products'] },
+            signal: controller.signal,
         });
         if (!res.ok) return null;
         const data = await res.json();
         return data.data;
     } catch (e) {
         return null;
+    } finally {
+        clearTimeout(timeoutId);
     }
 }
 
 export default async function ProductDetailPage({ params }) {
-    // Note: The params.id is actually the product slug based on your Django routing
     const product = await getProduct(params.id);
 
     if (!product) {

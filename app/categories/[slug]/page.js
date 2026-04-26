@@ -6,10 +6,16 @@ export const revalidate = 3600;
 
 // Pre-build all category routes at deploy time for instant load
 export async function generateStaticParams() {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    if (!apiUrl) return [];
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
     try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-        if (!apiUrl) return [];
-        const res = await fetch(`${apiUrl}/categories/`);
+        const res = await fetch(`${apiUrl}/categories/`, {
+            signal: controller.signal,
+        });
         if (!res.ok) return [];
         const data = await res.json();
         const categories = data.data?.results || data.data || [];
@@ -18,6 +24,8 @@ export async function generateStaticParams() {
         }));
     } catch (e) {
         return [];
+    } finally {
+        clearTimeout(timeoutId);
     }
 }
 
