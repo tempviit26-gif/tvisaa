@@ -2,12 +2,11 @@
 import InfoPage from "@/components/footer/InfoPage";
 
 export default function PrivacyPolicyPage() {
-  return (
-    <InfoPage
-      eyebrow="Legal"
-      title="Privacy Policy"
-      intro="At Tvisaa_for You, we value your privacy and are committed to protecting your personal information."
-      sections={[
+  const Pages = [{
+    eyebrow:"Legal",
+      title:"Privacy Policy",
+      intro:"At Tvisaa_for You, we value your privacy and are committed to protecting your personal information.",
+      sections:[
         {
           heading: "Information We Collect",
           list: [
@@ -58,7 +57,11 @@ export default function PrivacyPolicyPage() {
             "For any questions regarding this policy, please contact us.",
           ],
         },
-      ]}
+      ]
+  }]
+  return (
+    <InfoPage
+      pages={Pages}
     />
   );
 }

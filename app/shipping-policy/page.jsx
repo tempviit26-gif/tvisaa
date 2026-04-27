@@ -2,12 +2,12 @@
 import InfoPage from "@/components/footer/InfoPage";
 
 export default function ShippingPolicyPage() {
-  return (
-    <InfoPage
-      eyebrow="Legal"
-      title="Shipping Policy"
-      intro="At Tvisaa_for You, we aim to deliver your jewellery safely and on time."
-      sections={[
+  const Pages = [
+    {
+      eyebrow:"Legal",
+      title:"Shipping Policy",
+      intro:"At Tvisaa_for You, we aim to deliver your jewellery safely and on time.",
+      sections:[
         {
           heading: "Order Processing",
           paragraphs: [
@@ -55,7 +55,12 @@ export default function ShippingPolicyPage() {
             "For any shipping-related queries, feel free to contact us.",
           ],
         },
-      ]}
+      ]
+    }
+  ]
+  return (
+    <InfoPage
+      pages={Pages}
     />
   );
 }

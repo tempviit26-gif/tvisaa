@@ -2,12 +2,12 @@
 import InfoPage from "@/components/footer/InfoPage";
 
 export default function TermsConditionsPage() {
-  return (
-    <InfoPage
-      eyebrow="Legal"
-      title="Terms & Conditions"
-      intro="Welcome to Tvisaa_for You. By accessing our website and placing an order, you agree to the following terms and conditions."
-      sections={[
+  const Pages = [
+    {
+      eyebrow:"Legal",
+      title:"Terms & Conditions",
+      intro:"Welcome to Tvisaa_for You. By accessing our website and placing an order, you agree to the following terms and conditions.",
+      sections:[
         {
           heading: "Use of Website",
           paragraphs: [
@@ -69,7 +69,12 @@ export default function TermsConditionsPage() {
             "For any questions, please contact us.",
           ],
         },
-      ]}
+      ]
+    }
+  ]
+  return (
+    <InfoPage
+      pages={Pages}
     />
   );
 }

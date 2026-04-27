@@ -2,12 +2,11 @@
 import InfoPage from "@/components/footer/InfoPage";
 
 export default function JewelleryCarePage() {
-  return (
-    <InfoPage
-      eyebrow="Care"
-      title="Jewellery Care"
-      intro="Love your jewellery, and it will love you back."
-      sections={[
+  const Pages = [
+    {eyebrow:"Care",
+      title:"Jewellery Care",
+      intro:"Love your jewellery, and it will love you back.",
+      sections:[
         {
           list: [
             "Keep it dry after use",
@@ -18,6 +17,10 @@ export default function JewelleryCarePage() {
           ],
         },
       ]}
+  ]
+  return (
+    <InfoPage
+      pages={Pages}
     />
   );
 }
