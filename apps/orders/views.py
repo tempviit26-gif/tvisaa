@@ -128,12 +128,7 @@ class CreateOrderView(APIView):
                 price_at_purchase=item.variant.price,
             )
 
-        # Log initial status
-        OrderStatusHistory.objects.create(
-            order=order,
-            status='pending',
-            note='Order created, awaiting payment',
-        )
+        # Order history and logging flows are now natively fired upon .save()
 
         # Create Razorpay order
         try:
@@ -240,12 +235,7 @@ class VerifyPaymentView(APIView):
                 pass
             payment.save()
 
-        # Log status change (triggers notification signal)
-        OrderStatusHistory.objects.create(
-            order=order,
-            status='confirmed',
-            note='Payment verified successfully',
-        )
+        # .save() handles status transitions uniformly.
 
         # Deduct stock
         for item in order.items.select_related('variant').all():
@@ -307,11 +297,7 @@ class OrderCancelView(APIView):
         order.status = 'cancelled'
         order.save()
 
-        OrderStatusHistory.objects.create(
-            order=order,
-            status='cancelled',
-            note='Cancelled by customer',
-        )
+        # Covered via save() override framework.
 
         # Restore stock
         for item in order.items.select_related('variant').all():

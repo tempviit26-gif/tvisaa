@@ -35,30 +35,74 @@ def api_error(error='An error occurred', details=None, status_code=status.HTTP_4
     }, status=status_code)
 
 
-def send_otp_email(user, otp_code):
-    """Send a verification OTP email to the user."""
+def send_verification_otp(user, otp_code):
+    """Send a verification OTP via Email (Brevo) and WhatsApp (Twilio)."""
     subject = f'{settings.STORE_NAME} — Verify Your Email'
     message = (
         f'Hello {user.name},\n\n'
-        f'Your email verification code is:\n\n'
+        f'Your verification code is:\n\n'
         f'    {otp_code}\n\n'
         f'This code is valid for 10 minutes.\n\n'
-        f'If you did not register for {settings.STORE_NAME}, please ignore this email.\n\n'
         f'— {settings.STORE_NAME}'
     )
+    
+    success = False
+    
+    # 1. Send via Email (Brevo REST API)
     try:
-        send_mail(
-            subject,
-            message,
-            settings.DEFAULT_FROM_EMAIL,
-            [user.email],
-            fail_silently=False,
-        )
-        print(f"✅ OTP email sent to {user.email}: {otp_code}")
-        return True
+        print(f"\n[EMAIL DEBUG] Attempting to send OTP email to {user.email} via Brevo API")
+        import requests
+        headers = {
+            'accept': 'application/json',
+            'api-key': settings.ANYMAIL['BREVO_API_KEY'], # Still relying on this key in settings
+            'content-type': 'application/json'
+        }
+        payload = {
+            "sender": {"name": settings.STORE_NAME, "email": settings.DEFAULT_FROM_EMAIL},
+            "to": [{"email": user.email, "name": user.name}],
+            "subject": subject,
+            "textContent": message,
+        }
+        response = requests.post('https://api.brevo.com/v3/smtp/email', headers=headers, json=payload)
+        
+        if response.status_code in [200, 201, 202]:
+            print(f"[SUCCESS] OTP email successfully sent to {user.email}. Brevo MsgId: {response.json().get('messageId')}")
+            success = True
+        else:
+            print(f"[ERROR] Brevo API rejected the email! Status: {response.status_code}")
+            print(f"[ERROR] Brevo Response: {response.text}")
     except Exception as e:
-        print(f"❌ Failed to send OTP email to {user.email}: {e}")
-        return False
+        print(f"[ERROR] [EMAIL DEBUG ERROR] Failed to perform Brevo API request to {user.email}")
+        print(f"[ERROR] [EMAIL EXCEPTION DETAIL]: {type(e).__name__} - {str(e)}")
+        import traceback
+        traceback.print_exc()
+
+    # 2. Send via WhatsApp (Twilio)
+    if user.phone:
+        try:
+            print(f"\n[TWILIO DEBUG] Attempting to send WhatsApp OTP to {user.phone}")
+            from twilio.rest import Client
+            client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
+            
+            # Ensure phone has + prefix for whatsapp
+            to_phone = user.phone if user.phone.startswith('+') else f"+{user.phone}"
+            
+            # Ensure from number has whatsapp: prefix
+            from_phone = settings.TWILIO_WHATSAPP_NUMBER if settings.TWILIO_WHATSAPP_NUMBER.startswith('whatsapp:') else f"whatsapp:{settings.TWILIO_WHATSAPP_NUMBER}"
+            print(f"[TWILIO DEBUG] FROM: {from_phone} | TO: whatsapp:{to_phone}")
+            
+            wa_message = client.messages.create(
+                body=f"Your {settings.STORE_NAME} verification code is: *{otp_code}*. Valid for 10 mins.",
+                from_=from_phone,
+                to=f"whatsapp:{to_phone}"
+            )
+            print(f"[SUCCESS] OTP WhatsApp successfully sent to {to_phone}. SID: {wa_message.sid}")
+            success = True
+        except Exception as e:
+            print(f"[ERROR] [TWILIO DEBUG ERROR] Failed to send WhatsApp OTP to {user.phone}")
+            print(f"[ERROR] [TWILIO EXCEPTION DETAIL]: {type(e).__name__} - {str(e)}")
+            
+    return success
 
 
 class RegisterView(APIView):
@@ -80,9 +124,9 @@ class RegisterView(APIView):
 
         user = serializer.save()
 
-        # Generate OTP and send email
+        # Generate OTP and send via Email + WhatsApp
         otp = EmailVerificationOTP.generate_for_user(user)
-        send_otp_email(user, otp.otp)
+        send_verification_otp(user, otp.otp)
 
         return api_response({
             'email': user.email,
@@ -158,7 +202,7 @@ class ResendOTPView(APIView):
             return api_response(message='Email is already verified')
 
         otp = EmailVerificationOTP.generate_for_user(user)
-        send_otp_email(user, otp.otp)
+        send_verification_otp(user, otp.otp)
 
         return api_response(message='A new verification code has been sent to your email.')
 

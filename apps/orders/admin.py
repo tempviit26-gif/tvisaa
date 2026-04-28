@@ -32,6 +32,7 @@ class PaymentHistoryInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = ('short_id', 'user', 'status', 'total_amount', 'created_at')
+    list_editable = ('status',)
     list_filter = ('status', 'created_at')
     search_fields = ('id', 'user__name', 'user__email', 'razorpay_order_id')
     readonly_fields = (
@@ -40,37 +41,14 @@ class OrderAdmin(admin.ModelAdmin):
         'razorpay_payment_id', 'created_at', 'updated_at'
     )
     inlines = [OrderItemInline, OrderStatusHistoryInline, PaymentHistoryInline]
-    actions = ['mark_confirmed', 'mark_processing', 'mark_shipped', 'mark_delivered']
+    # actions = ['mark_confirmed', 'mark_processing', 'mark_shipped', 'mark_delivered'] # Implemented dynamically
 
     def short_id(self, obj):
         return str(obj.id)[:8]
     short_id.short_description = 'Order ID'
 
-    @admin.action(description='Mark as Confirmed')
-    def mark_confirmed(self, request, queryset):
-        self._update_status(queryset, 'confirmed', 'Confirmed by admin')
-
-    @admin.action(description='Mark as Processing')
-    def mark_processing(self, request, queryset):
-        self._update_status(queryset, 'processing', 'Processing started by admin')
-
-    @admin.action(description='Mark as Shipped')
-    def mark_shipped(self, request, queryset):
-        self._update_status(queryset, 'shipped', 'Shipped by admin')
-
-    @admin.action(description='Mark as Delivered')
-    def mark_delivered(self, request, queryset):
-        self._update_status(queryset, 'delivered', 'Delivered — confirmed by admin')
-
-    def _update_status(self, queryset, new_status, note):
-        for order in queryset:
-            order.status = new_status
-            order.save()
-            OrderStatusHistory.objects.create(
-                order=order,
-                status=new_status,
-                note=note,
-            )
+    # Removed mark actions since list_editable provides inline dropdowns securely 
+    # history is handled natively by the Order model save callback.
 
 
 @admin.register(PaymentHistory)

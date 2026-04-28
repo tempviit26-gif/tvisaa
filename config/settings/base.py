@@ -227,10 +227,11 @@ RAZORPAY_KEY_SECRET = config('RAZORPAY_KEY_SECRET', default='')
 RAZORPAY_WEBHOOK_SECRET = config('RAZORPAY_WEBHOOK_SECRET', default='')
 
 # ──────────────────────────────────────────────
-# WhatsApp (Meta Cloud API)
+# WhatsApp (Twilio)
 # ──────────────────────────────────────────────
-WHATSAPP_API_TOKEN = config('WHATSAPP_API_TOKEN', default='')
-WHATSAPP_PHONE_NUMBER_ID = config('WHATSAPP_PHONE_NUMBER_ID', default='')
+TWILIO_ACCOUNT_SID = config('TWILIO_ACCOUNT_SID', default='')
+TWILIO_AUTH_TOKEN = config('TWILIO_AUTH_TOKEN', default='')
+TWILIO_WHATSAPP_NUMBER = config('TWILIO_WHATSAPP_NUMBER', default='')
 
 # ──────────────────────────────────────────────
 # Frontend URL & Cache Revalidation
@@ -282,11 +283,12 @@ JAZZMIN_UI_TWEAKS = {
 }
 
 # ──────────────────────────────────────────────
-# Email configuration (Resend API)
+# Email configuration (Brevo API)
 # ──────────────────────────────────────────────
 ANYMAIL = {
-    "RESEND_API_KEY": config('RESEND_API_KEY', default=''),
+    "BREVO_API_KEY": config('BREVO_API_KEY', default=''),
 }
-EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='onboarding@resend.dev')
+EMAIL_BACKEND = 'anymail.backends.brevo.EmailBackend'
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@xiphora.tech')
+
 

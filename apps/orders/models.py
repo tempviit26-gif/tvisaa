@@ -43,7 +43,92 @@ class Order(models.Model):
         self.shipping_charge = 0.00
         # Total = subtotal - discount (no shipping)
         self.total_amount = self.subtotal_amount - self.discount_amount
+        
+        is_new = self.pk is None
+        status_changed = False
+        if not is_new:
+            orig = Order.objects.get(pk=self.pk)
+            status_changed = orig.status != self.status
+
         super().save(*args, **kwargs)
+
+        if is_new:
+            OrderStatusHistory.objects.create(
+                order=self,
+                status=self.status,
+                note='Order created'
+            )
+            self._notify_user()
+        elif status_changed:
+            OrderStatusHistory.objects.create(
+                order=self,
+                status=self.status,
+                note=f'Status updated to {self.status}'
+            )
+            self._notify_user()
+
+    def _notify_user(self):
+        """Send dynamic notifications for order status changes (Email + WhatsApp) with verbose logging."""
+        from django.core.mail import EmailMultiAlternatives
+        from django.conf import settings
+        import traceback
+        
+        subject = f'{settings.STORE_NAME} — Order #{str(self.id)[:8]} Update'
+        message = (
+            f"Hello {self.user.name},\n\n"
+            f"Your order #{str(self.id)[:8]} status is now: {self.status.upper()}.\n\n"
+            f"Thank you for shopping with us!\n"
+            f"— {settings.STORE_NAME}"
+        )
+        
+        # Email via Brevo REST API
+        try:
+            print(f"\n[ORDER EMAIL DEBUG] Attempting to email status update to {self.user.email} via Brevo API")
+            import requests
+            headers = {
+                'accept': 'application/json',
+                'api-key': settings.ANYMAIL['BREVO_API_KEY'],
+                'content-type': 'application/json'
+            }
+            payload = {
+                "sender": {"name": settings.STORE_NAME, "email": settings.DEFAULT_FROM_EMAIL},
+                "to": [{"email": self.user.email, "name": self.user.name}],
+                "subject": subject,
+                "textContent": message,
+            }
+            response = requests.post('https://api.brevo.com/v3/smtp/email', headers=headers, json=payload)
+            
+            if response.status_code in [200, 201, 202]:
+                print(f"[SUCCESS] Order status email successfully sent to {self.user.email}. MsgId: {response.json().get('messageId')}")
+            else:
+                print(f"[ERROR] Brevo API rejected the order update email! Status: {response.status_code}")
+                print(f"[ERROR] Brevo Response: {response.text}")
+        except Exception as e:
+            print(f"[ERROR] [ORDER EMAIL ERROR] Failed to request Brevo API for {self.user.email}")
+            print(f"[ERROR] [EMAIL EXCEPTION DETAIL]: {type(e).__name__} - {str(e)}")
+            traceback.print_exc()
+
+        # WhatsApp via Twilio
+        if self.address and self.user.phone:
+            try:
+                from twilio.rest import Client
+                print(f"\n[ORDER TWILIO DEBUG] Attempting to WhatsApp status update to {self.user.phone}")
+                client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
+                
+                to_phone = self.user.phone if self.user.phone.startswith('+') else f"+{self.user.phone}"
+                from_phone = settings.TWILIO_WHATSAPP_NUMBER if settings.TWILIO_WHATSAPP_NUMBER.startswith('whatsapp:') else f"whatsapp:{settings.TWILIO_WHATSAPP_NUMBER}"
+                print(f"[ORDER TWILIO DEBUG] FROM: {from_phone} | TO: whatsapp:{to_phone}")
+                
+                wa_message = client.messages.create(
+                    body=f"Hi {self.user.name}, your {settings.STORE_NAME} order #{str(self.id)[:8]} is now *{self.status.upper()}*.",
+                    from_=from_phone,
+                    to=f"whatsapp:{to_phone}"
+                )
+                print(f"[SUCCESS] Order status WhatsApp successfully sent to {to_phone}. SID: {wa_message.sid}")
+            except Exception as e:
+                print(f"[ERROR] [ORDER TWILIO ERROR] Failed to WhatsApp order status update to {self.user.phone}")
+                print(f"[ERROR] [TWILIO EXCEPTION DETAIL]: {type(e).__name__} - {str(e)}")
+                traceback.print_exc()
 
 
 class OrderItem(models.Model):
