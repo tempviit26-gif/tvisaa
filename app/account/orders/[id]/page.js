@@ -6,16 +6,26 @@ import { useParams, useRouter } from 'next/navigation';
 import { ordersAPI } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import Image from 'next/image';
-import { FiShoppingBag, FiCheck, FiClock, FiTruck, FiPackage } from 'react-icons/fi';
+import { FiShoppingBag, FiCheck, FiTruck, FiPackage } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 
-const statusSteps = ['pending', 'confirmed', 'processing', 'shipped', 'delivered'];
+const statusSteps = ['payment_received', 'preparing', 'packed_shipped', 'delivered'];
 const statusIcons = {
-    pending: FiClock,
-    confirmed: FiCheck,
-    processing: FiPackage,
-    shipped: FiTruck,
+    payment_received: FiCheck,
+    preparing: FiPackage,
+    packed_shipped: FiTruck,
     delivered: FiCheck,
+};
+
+const statusLabels = {
+    payment_not_received: 'Payment Not Received',
+    payment_received: 'Payment Received',
+    payment_failed: 'Payment Failed',
+    preparing: 'Preparing Your Order',
+    packed_shipped: 'Packed and Shipped',
+    delivered: 'Delivered',
+    cancelled: 'Cancelled',
+    refunded: 'Refunded',
 };
 
 export default function OrderDetailPage() {
@@ -56,7 +66,8 @@ export default function OrderDetailPage() {
     }
 
     const currentStepIndex = statusSteps.indexOf(order.status);
-    const canCancel = ['pending', 'confirmed'].includes(order.status);
+    const canCancel = ['payment_not_received', 'payment_received'].includes(order.status);
+    const showTracker = statusSteps.includes(order.status);
 
     return (
         <div className="max-w-4xl mx-auto px-4 py-12">
@@ -83,7 +94,19 @@ export default function OrderDetailPage() {
             </div>
 
             {/* Status tracker */}
-            {order.status !== 'cancelled' && order.status !== 'refunded' && (
+            {order.status === 'payment_not_received' && (
+                <div className="bg-yellow-50 border border-yellow-200 p-4 mb-8 text-center">
+                    <p className="text-yellow-800 text-sm font-medium">Payment not received yet</p>
+                </div>
+            )}
+
+            {order.status === 'payment_failed' && (
+                <div className="bg-red-50 border border-red-200 p-4 mb-8 text-center">
+                    <p className="text-red-700 text-sm font-medium">Payment failed</p>
+                </div>
+            )}
+
+            {showTracker && (
                 <div className="bg-white border border-blush p-6 mb-8">
                     <div className="flex items-center justify-between">
                         {statusSteps.map((step, idx) => {
@@ -99,8 +122,8 @@ export default function OrderDetailPage() {
                                         } ${isCurrent ? 'ring-4 ring-deep-rose/20' : ''}`}>
                                         <Icon size={14} />
                                     </div>
-                                    <p className={`text-xs mt-2 capitalize ${isComplete ? 'text-noir font-medium' : 'text-mid font-light'}`}>
-                                        {step}
+                                    <p className={`text-xs mt-2 text-center ${isComplete ? 'text-noir font-medium' : 'text-mid font-light'}`}>
+                                        {statusLabels[step]}
                                     </p>
                                 </div>
                             );

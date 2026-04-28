@@ -9,13 +9,25 @@ import Link from 'next/link';
 import { FiPackage } from 'react-icons/fi';
 
 const statusColors = {
-    pending: 'bg-yellow-100 text-yellow-800',
-    confirmed: 'bg-blue-100 text-blue-800',
-    processing: 'bg-indigo-100 text-indigo-800',
-    shipped: 'bg-purple-100 text-purple-800',
+    payment_not_received: 'bg-yellow-100 text-yellow-800',
+    payment_received: 'bg-blue-100 text-blue-800',
+    payment_failed: 'bg-red-100 text-red-800',
+    preparing: 'bg-indigo-100 text-indigo-800',
+    packed_shipped: 'bg-purple-100 text-purple-800',
     delivered: 'bg-green-100 text-green-800',
     cancelled: 'bg-red-100 text-red-800',
     refunded: 'bg-gray-100 text-gray-800',
+};
+
+const statusLabels = {
+    payment_not_received: 'Payment Not Received',
+    payment_received: 'Payment Received',
+    payment_failed: 'Payment Failed',
+    preparing: 'Preparing Your Order',
+    packed_shipped: 'Packed and Shipped',
+    delivered: 'Delivered',
+    cancelled: 'Cancelled',
+    refunded: 'Refunded',
 };
 
 export default function OrdersPage() {
@@ -60,7 +72,7 @@ export default function OrdersPage() {
                                     Order #{order.id.slice(0, 8).toUpperCase()}
                                 </p>
                                 <span className={`text-xs px-3 py-1 rounded-full font-medium ${statusColors[order.status] || 'bg-gray-100'}`}>
-                                    {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                                    {statusLabels[order.status] || order.status}
                                 </span>
                             </div>
                             <div className="flex items-center justify-between text-sm text-mid">

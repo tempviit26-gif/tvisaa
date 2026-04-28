@@ -97,7 +97,14 @@ export default function CheckoutPage() {
                         toast.error('Payment verification failed');
                     }
                 },
-                onFailure: (msg) => {
+                onFailure: async (msg, failureData) => {
+                    if (failureData?.razorpay_order_id) {
+                        try {
+                            await ordersAPI.markPaymentFailed(failureData);
+                        } catch {
+                            // Webhook can still reconcile this failure if local reporting fails.
+                        }
+                    }
                     toast.error(msg || 'Payment failed');
                 },
             });
