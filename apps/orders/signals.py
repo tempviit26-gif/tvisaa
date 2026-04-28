@@ -21,7 +21,7 @@ def handle_status_change(sender, instance, created, **kwargs):
     from apps.notifications.email import send_order_email
 
     try:
-        if status_val == 'confirmed':
+        if status_val == 'payment_received':
             send_whatsapp_notification(
                 phone=user.phone,
                 template='order_confirmed',
@@ -35,7 +35,7 @@ def handle_status_change(sender, instance, created, **kwargs):
             )
             logger.info(f'Notifications sent for order #{str(order.id)[:8]} — confirmed')
 
-        elif status_val == 'shipped':
+        elif status_val == 'packed_shipped':
             send_whatsapp_notification(
                 phone=user.phone,
                 template='order_shipped',

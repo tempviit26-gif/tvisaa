@@ -58,7 +58,7 @@ def get_razorpay_client():
 
 def fulfill_paid_order(order, razorpay_payment_id=None):
     """
-    Mark a paid order as confirmed exactly once.
+    Mark a paid order as payment received exactly once.
 
     Both the frontend verification endpoint and Razorpay webhooks can report a
     successful payment. Stock and cart cleanup must therefore be idempotent.
@@ -66,12 +66,12 @@ def fulfill_paid_order(order, razorpay_payment_id=None):
     if razorpay_payment_id and order.razorpay_payment_id != razorpay_payment_id:
         order.razorpay_payment_id = razorpay_payment_id
 
-    if order.status != 'pending':
+    if order.status != 'payment_not_received':
         if razorpay_payment_id:
             order.save()
         return False
 
-    order.status = 'confirmed'
+    order.status = 'payment_received'
     order.save()
 
     for item in order.items.select_related('variant').all():
@@ -145,7 +145,7 @@ class CreateOrderView(APIView):
         order = Order.objects.create(
             user=user,
             address=address,
-            status='pending',
+            status='payment_not_received',
             subtotal_amount=subtotal,
             shipping_charge=shipping_charge,
             discount_amount=discount_amount,
@@ -268,8 +268,44 @@ class VerifyPaymentView(APIView):
 
         return api_response(
             OrderDetailSerializer(order).data,
-            'Payment verified and order confirmed'
+            'Payment verified and order marked as received'
         )
+
+
+class PaymentFailedView(APIView):
+    """POST /api/orders/payment-failed/ - Mark a Razorpay payment attempt as failed."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        razorpay_order_id = request.data.get('razorpay_order_id')
+        razorpay_payment_id = request.data.get('razorpay_payment_id')
+        error = request.data.get('error_description') or request.data.get('error_reason') or 'Payment failed'
+
+        if not razorpay_order_id:
+            return api_error('Missing Razorpay order id')
+
+        order = get_object_or_404(
+            Order,
+            razorpay_order_id=razorpay_order_id,
+            user=request.user,
+        )
+
+        PaymentHistory.objects.filter(
+            razorpay_order_id=razorpay_order_id,
+            status='initiated'
+        ).update(
+            status='failed',
+            razorpay_payment_id=razorpay_payment_id or None,
+            failure_reason=error,
+            gateway_response=request.data,
+            completed_at=timezone.now(),
+        )
+
+        if order.status == 'payment_not_received':
+            order.status = 'payment_failed'
+            order.save()
+
+        return api_response(OrderDetailSerializer(order).data, 'Payment marked as failed')
 
 
 class OrderListView(APIView):
@@ -307,8 +343,8 @@ class OrderCancelView(APIView):
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk, user=request.user)
 
-        if order.status not in ('pending', 'confirmed'):
-            return api_error('Order can only be cancelled when pending or confirmed')
+        if order.status not in ('payment_not_received', 'payment_received'):
+            return api_error('Order can only be cancelled before preparation starts')
 
         order.status = 'cancelled'
         order.save()
@@ -405,6 +441,11 @@ class RazorpayWebhookView(APIView):
             gateway_response=payment_entity,
             completed_at=timezone.now(),
         )
+
+        order = Order.objects.filter(razorpay_order_id=razorpay_order_id).first()
+        if order and order.status == 'payment_not_received':
+            order.status = 'payment_failed'
+            order.save()
 
     def _handle_refund_created(self, payload):
         refund_entity = payload.get('refund', {}).get('entity', {})

@@ -7,10 +7,11 @@ class Order(models.Model):
     """Customer order."""
 
     STATUS_CHOICES = [
-        ('pending', 'Pending'),
-        ('confirmed', 'Confirmed'),
-        ('processing', 'Processing'),
-        ('shipped', 'Shipped'),
+        ('payment_not_received', 'Payment Not Received'),
+        ('payment_received', 'Payment Received'),
+        ('payment_failed', 'Payment Failed'),
+        ('preparing', 'Preparing Your Order'),
+        ('packed_shipped', 'Packed and Shipped'),
         ('delivered', 'Delivered'),
         ('cancelled', 'Cancelled'),
         ('refunded', 'Refunded'),
@@ -19,7 +20,7 @@ class Order(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='orders')
     address = models.ForeignKey('users.Address', on_delete=models.SET_NULL, null=True)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='payment_not_received')
     subtotal_amount = models.DecimalField(max_digits=12, decimal_places=2)
     shipping_charge = models.DecimalField(max_digits=8, decimal_places=2, default=0.00)
     discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
@@ -61,14 +62,12 @@ class Order(models.Model):
                 status=self.status,
                 note='Order created'
             )
-            self._notify_user()
         elif status_changed:
             OrderStatusHistory.objects.create(
                 order=self,
                 status=self.status,
                 note=f'Status updated to {self.status}'
             )
-            self._notify_user()
 
     def _notify_user(self):
         """Send dynamic notifications for order status changes (Email + WhatsApp) with verbose logging."""
