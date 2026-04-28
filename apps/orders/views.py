@@ -56,6 +56,39 @@ def get_razorpay_client():
     return razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
 
 
+def fulfill_paid_order(order, razorpay_payment_id=None):
+    """
+    Mark a paid order as confirmed exactly once.
+
+    Both the frontend verification endpoint and Razorpay webhooks can report a
+    successful payment. Stock and cart cleanup must therefore be idempotent.
+    """
+    if razorpay_payment_id and order.razorpay_payment_id != razorpay_payment_id:
+        order.razorpay_payment_id = razorpay_payment_id
+
+    if order.status != 'pending':
+        if razorpay_payment_id:
+            order.save()
+        return False
+
+    order.status = 'confirmed'
+    order.save()
+
+    for item in order.items.select_related('variant').all():
+        variant = item.variant
+        if variant:
+            variant.stock -= item.quantity
+            variant.save()
+
+    try:
+        cart = Cart.objects.get(user=order.user)
+        cart.items.all().delete()
+    except Cart.DoesNotExist:
+        pass
+
+    return True
+
+
 class CreateOrderView(APIView):
     """POST /api/orders/create/ — Create order from cart, initiate Razorpay payment."""
     permission_classes = [IsAuthenticated]
@@ -212,10 +245,6 @@ class VerifyPaymentView(APIView):
         except Order.DoesNotExist:
             return api_error('Order not found', status_code=status.HTTP_404_NOT_FOUND)
 
-        order.razorpay_payment_id = razorpay_payment_id
-        order.status = 'confirmed'
-        order.save()
-
         # Update payment history
         payment = PaymentHistory.objects.filter(
             razorpay_order_id=razorpay_order_id
@@ -235,20 +264,7 @@ class VerifyPaymentView(APIView):
                 pass
             payment.save()
 
-        # .save() handles status transitions uniformly.
-
-        # Deduct stock
-        for item in order.items.select_related('variant').all():
-            variant = item.variant
-            variant.stock -= item.quantity
-            variant.save()
-
-        # Clear cart
-        try:
-            cart = Cart.objects.get(user=request.user)
-            cart.items.all().delete()
-        except Cart.DoesNotExist:
-            pass
+        fulfill_paid_order(order, razorpay_payment_id)
 
         return api_response(
             OrderDetailSerializer(order).data,
@@ -358,17 +374,22 @@ class RazorpayWebhookView(APIView):
     def _handle_payment_captured(self, payload):
         payment_entity = payload.get('payment', {}).get('entity', {})
         razorpay_order_id = payment_entity.get('order_id')
+        razorpay_payment_id = payment_entity.get('id')
 
         PaymentHistory.objects.filter(
             razorpay_order_id=razorpay_order_id,
             status='initiated'
         ).update(
             status='success',
-            razorpay_payment_id=payment_entity.get('id'),
+            razorpay_payment_id=razorpay_payment_id,
             payment_method=payment_entity.get('method'),
             gateway_response=payment_entity,
             completed_at=timezone.now(),
         )
+
+        order = Order.objects.filter(razorpay_order_id=razorpay_order_id).first()
+        if order:
+            fulfill_paid_order(order, razorpay_payment_id)
 
     def _handle_payment_failed(self, payload):
         payment_entity = payload.get('payment', {}).get('entity', {})

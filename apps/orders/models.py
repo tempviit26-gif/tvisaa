@@ -44,11 +44,14 @@ class Order(models.Model):
         # Total = subtotal - discount (no shipping)
         self.total_amount = self.subtotal_amount - self.discount_amount
         
-        is_new = self.pk is None
+        original_order = None
+        if self.pk:
+            original_order = Order.objects.filter(pk=self.pk).only('status').first()
+
+        is_new = original_order is None
         status_changed = False
-        if not is_new:
-            orig = Order.objects.get(pk=self.pk)
-            status_changed = orig.status != self.status
+        if original_order:
+            status_changed = original_order.status != self.status
 
         super().save(*args, **kwargs)
 
