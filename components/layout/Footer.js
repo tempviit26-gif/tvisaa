@@ -48,7 +48,7 @@ export default function Footer() {
                 <div className="flex flex-col items-center">
 
                   <FaWhatsapp />
-                  <p className="text-sm">What's Up</p>
+                  <p className="text-sm">What&apos;s Up</p>
                 </div>
               </a>
 
@@ -64,7 +64,7 @@ export default function Footer() {
               </p>
               <div className="space-y-2 sm:space-y-3 text-sm sm:text-[15px] text-[#5E554A] flex flex-col">
                 <a href="/about-us/" className="hover:text-[#B08A47] transition-colors duration-300">About Us</a>
-                <a href="/faqs/" className="hover:text-[#B08A47] transition-colors duration-300">FAQ's</a>
+                <a href="/faqs/" className="hover:text-[#B08A47] transition-colors duration-300">FAQ&apos;s</a>
                 {/* <a href="/our-mission" className="hover:text-[#B08A47] transition-colors duration-300">Our Mission</a> */}
               </div>
             </div>

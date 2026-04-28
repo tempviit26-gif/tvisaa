@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+
 export default function HappyCustomersClient({ posts }) {
     const hasPosts = posts && posts.length > 0;
 
@@ -47,10 +49,12 @@ export default function HappyCustomersClient({ posts }) {
                                 key={`${post.id}-${i}`}
                                 className="relative w-[240px] h-[430px] md:w-[280px] md:h-[500px] flex-shrink-0 rounded-2xl md:rounded-[2rem] overflow-hidden shadow-[0_12px_40px_-15px_rgba(0,0,0,0.15)] bg-white border-[6px] md:border-[10px] border-white transition-transform duration-500 hover:-translate-y-2 group"
                             >
-                                <img
+                                <Image
                                     src={post.cloudinary_url}
                                     alt="Customer Screenshot"
-                                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                                    fill
+                                    sizes="(max-width: 768px) 240px, 280px"
+                                    className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
                                 />
                                 {/* Subtle dark gradient on hover just to make it pop */}
                                 <div className="absolute inset-0 bg-gradient-to-t from-noir/30 to-transparent bg-opacity-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
