@@ -93,7 +93,8 @@ class ProductImageAdmin(admin.ModelAdmin):
 
 @admin.register(HeroSlider)
 class HeroSliderAdmin(admin.ModelAdmin):
-    list_display = ('title', 'subtitle', 'is_active', 'display_order', 'has_mobile_image', 'created_at')
+    list_display = ('display_title', 'subtitle', 'is_active', 'display_order', 'has_mobile_image', 'created_at')
+    list_display_links = ('display_title',)
     list_filter = ('is_active',)
     search_fields = ('title', 'subtitle')
     fields = (
@@ -107,6 +108,10 @@ class HeroSliderAdmin(admin.ModelAdmin):
         'created_at',
     )
     readonly_fields = ('created_at',)
+
+    @admin.display(description='Title', ordering='title')
+    def display_title(self, obj):
+        return obj.title or f'Untitled slider ({str(obj.id)[:8]})'
 
     def has_mobile_image(self, obj):
         return bool(obj.mobile_image)
