@@ -79,7 +79,7 @@ export default function Navbar() {
                         {/* Logo */}
                         <Link href="/" className="flex-shrink-0">
                             <Image
-                                src="/images/logo.jpeg"
+                                src="/images/logo.png"
                                 alt="Lumière Jewels"
                                 width={160}
                                 height={40}
