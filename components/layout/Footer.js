@@ -3,6 +3,9 @@ import Image from "next/image";
 import { FaInstagram, FaPinterest, FaWhatsapp } from "react-icons/fa";
 
 export default function Footer() {
+  const phoneNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ;
+    const message = encodeURIComponent('Hi Tvisaa!');
+    const whatsupHref = `https://wa.me/${phoneNumber}?text=${message}`;
   return (
 
     <footer className="bg-[#FAF7F2] text-[#2F2A24] border-t border-[#E8DED0]">
@@ -40,7 +43,7 @@ export default function Footer() {
               </a>
 
               <a
-                href="https://wa.me/c/919686492120"
+                href={whatsupHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-[#25D366] transition-colors duration-300"
@@ -86,6 +89,8 @@ export default function Footer() {
                 <a href="/shipping-delivery" className="hover:text-[#B08A47] transition-colors duration-300">Shipping & Delivery</a>
                 {/* <a href="/tracker" className="hover:text-[#B08A47] transition-colors duration-300">Tracking</a> */}
                 <a href="/cash-on-delivery" className="hover:text-[#B08A47] transition-colors duration-300">Cash on Delivery</a>
+                <a href="/return-and-exchange" className="hover:text-[#B08A47] transition-colors duration-300">Return and Exchange</a>
+                
               </div>
             </div>
 

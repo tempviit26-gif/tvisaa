@@ -1,4 +1,8 @@
 export default function FAQsPage() {
+  const phoneNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
+  const message = encodeURIComponent('Hi Tvisaa! I need help with jewellery.');
+  const href = `https://wa.me/${phoneNumber}?text=${message}`;
+  const instaHref = 'https://www.instagram.com/tvisaa_foryou?utm_source=qr&igsh=eHF1Nm0xZ203bXJk'
   const faqs = [
     {
       q: "How long will my order take to arrive?",
@@ -41,8 +45,19 @@ export default function FAQsPage() {
       a: "Store it in a dry place, avoid contact with harsh chemicals, and gently wipe with a soft cloth to maintain its shine.",
     },
     {
-      q: "How can I contact Tvisaa_for You?",
-      a: "You can reach out to us via WhatsApp or through our Instagram page.",
+      q: "How can I contact Tvisaa for you?",
+      a: (
+        <>
+          You can reach out to us via{" "}
+          <a href={href} target="_blank" rel="noopener noreferrer" className="text-gray-600 hover:text-black underline underline-offset-4">
+            WhatsApp
+          </a>{" "}
+          or through our {" "}
+          <a href={instaHref} target="_blank" rel="noopener noreferrer" className="text-gray-600 hover:text-black underline underline-offset-4">
+            Instagram page.
+            </a>
+        </>
+      ),
     },
   ];
 
@@ -53,7 +68,7 @@ export default function FAQsPage() {
         {/* Header */}
         <div className="mb-12 sm:mb-16">
           <p className="text-[10px] tracking-[0.3em] uppercase text-[#B79E7A] mb-3">
-            Support
+            BRAND
           </p>
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-light tracking-wide">
             FAQs

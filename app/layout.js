@@ -4,6 +4,7 @@ import Providers from '@/providers/Providers';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import AnnouncementBar from '@/components/layout/AnnouncementBar';
+import FloatingWhatsApp from '@/components/layout/FloatingWhatsApp';
 import { Toaster } from 'react-hot-toast';
 
 const cormorant = Cormorant_Garamond({
@@ -44,6 +45,7 @@ export default function RootLayout({ children }) {
                     <Navbar />
                     <main className="min-h-screen">{children}</main>
                     <Footer />
+                    <FloatingWhatsApp />
                     <Toaster
                         position="bottom-right"
                         toastOptions={{

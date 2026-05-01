@@ -2,9 +2,12 @@
 import InfoPage from "@/components/footer/InfoPage";
 
 export default function CashOnDeliveryPage() {
+   const phoneNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
+  const message = encodeURIComponent('Hi Tvisaa!');
+  const href = `https://wa.me/${phoneNumber}?text=${message}`;
   const Pages = [
     {
-      eyebrow: "Shipping",
+      eyebrow: "Customer Care",
       title: "Cash on Delivery",
       intro: "At Tvisaa_for You, we offer Cash on Delivery (COD) as a convenient payment option.",
       sections:
@@ -48,10 +51,14 @@ export default function CashOnDeliveryPage() {
           },
           {
             heading: "Contact Us",
-            list: [
-              "For any queries, please reach out to us via WhatsApp or email at: [Your Email Address]"
-
-            ]
+            list: [(
+              <>
+              "For any queries, please reach out to us via{" "}
+          <a href={href} target="_blank" rel="noopener noreferrer" className="text-gray-600 hover:text-black underline underline-offset-4">
+            WhatsApp
+          </a>{" "} or email at: [Your Email Address]"
+              </>
+            )]
           }
         ]
     }

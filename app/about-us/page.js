@@ -4,7 +4,7 @@ import InfoPage from "@/components/footer/InfoPage";
 export default function AboutUsPage() {
   const Pages = [
     {
-      eyebrow: "Brand",
+      eyebrow: "BRAND",
       title: "About Us",
       intro: "Tvisaa_for You was created to bring everyday luxury within reach.",
       sections:[
