@@ -242,39 +242,6 @@ class VerifyPaymentView(APIView):
         # Payment verified — update order
         try:
             order = Order.objects.get(razorpay_order_id=razorpay_order_id, user=request.user)
-    """POST /api/orders/verify-payment/ — Verify Razorpay payment signature."""
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request):
-        razorpay_order_id = request.data.get('razorpay_order_id')
-        razorpay_payment_id = request.data.get('razorpay_payment_id')
-        razorpay_signature = request.data.get('razorpay_signature')
-
-        if not all([razorpay_order_id, razorpay_payment_id, razorpay_signature]):
-            return api_error('Missing payment verification data')
-
-        # Verify signature
-        try:
-            client = get_razorpay_client()
-            client.utility.verify_payment_signature({
-                'razorpay_order_id': razorpay_order_id,
-                'razorpay_payment_id': razorpay_payment_id,
-                'razorpay_signature': razorpay_signature,
-            })
-        except razorpay.errors.SignatureVerificationError:
-            # Update payment history
-            PaymentHistory.objects.filter(
-                razorpay_order_id=razorpay_order_id
-            ).update(
-                status='failed',
-                failure_reason='Signature verification failed',
-                completed_at=timezone.now(),
-            )
-            return api_error('Payment verification failed', status_code=status.HTTP_400_BAD_REQUEST)
-
-        # Payment verified — update order
-        try:
-            order = Order.objects.get(razorpay_order_id=razorpay_order_id, user=request.user)
         except Order.DoesNotExist:
             return api_error('Order not found', status_code=status.HTTP_404_NOT_FOUND)
 
