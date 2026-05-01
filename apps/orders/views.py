@@ -66,7 +66,7 @@ def fulfill_paid_order(order, razorpay_payment_id=None):
     if razorpay_payment_id and order.razorpay_payment_id != razorpay_payment_id:
         order.razorpay_payment_id = razorpay_payment_id
 
-    if order.status != 'payment_not_received':
+    if order.status not in ('payment_not_received', 'payment_failed'):
         if razorpay_payment_id:
             order.save()
         return False
@@ -242,27 +242,74 @@ class VerifyPaymentView(APIView):
         # Payment verified — update order
         try:
             order = Order.objects.get(razorpay_order_id=razorpay_order_id, user=request.user)
+    """POST /api/orders/verify-payment/ — Verify Razorpay payment signature."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        razorpay_order_id = request.data.get('razorpay_order_id')
+        razorpay_payment_id = request.data.get('razorpay_payment_id')
+        razorpay_signature = request.data.get('razorpay_signature')
+
+        if not all([razorpay_order_id, razorpay_payment_id, razorpay_signature]):
+            return api_error('Missing payment verification data')
+
+        # Verify signature
+        try:
+            client = get_razorpay_client()
+            client.utility.verify_payment_signature({
+                'razorpay_order_id': razorpay_order_id,
+                'razorpay_payment_id': razorpay_payment_id,
+                'razorpay_signature': razorpay_signature,
+            })
+        except razorpay.errors.SignatureVerificationError:
+            # Update payment history
+            PaymentHistory.objects.filter(
+                razorpay_order_id=razorpay_order_id
+            ).update(
+                status='failed',
+                failure_reason='Signature verification failed',
+                completed_at=timezone.now(),
+            )
+            return api_error('Payment verification failed', status_code=status.HTTP_400_BAD_REQUEST)
+
+        # Payment verified — update order
+        try:
+            order = Order.objects.get(razorpay_order_id=razorpay_order_id, user=request.user)
         except Order.DoesNotExist:
             return api_error('Order not found', status_code=status.HTTP_404_NOT_FOUND)
 
         # Update payment history
         payment = PaymentHistory.objects.filter(
-            razorpay_order_id=razorpay_order_id
-        ).order_by('-initiated_at').first()
+            razorpay_order_id=razorpay_order_id,
+            razorpay_payment_id=razorpay_payment_id
+        ).first()
 
-        if payment:
-            payment.razorpay_payment_id = razorpay_payment_id
-            payment.razorpay_signature = razorpay_signature
-            payment.status = 'success'
-            payment.completed_at = timezone.now()
-            # Fetch payment details from Razorpay
-            try:
-                payment_detail = client.payment.fetch(razorpay_payment_id)
-                payment.payment_method = payment_detail.get('method', '')
-                payment.gateway_response = payment_detail
-            except Exception:
-                pass
-            payment.save()
+        if not payment:
+            payment = PaymentHistory.objects.filter(
+                razorpay_order_id=razorpay_order_id,
+                status='initiated'
+            ).first()
+
+        if not payment:
+            payment = PaymentHistory(
+                order=order,
+                user=request.user,
+                razorpay_order_id=razorpay_order_id,
+                amount=order.total_amount,
+            )
+
+        payment.razorpay_payment_id = razorpay_payment_id
+        payment.razorpay_signature = razorpay_signature
+        payment.status = 'success'
+        payment.completed_at = timezone.now()
+        # Fetch payment details from Razorpay
+        try:
+            payment_detail = client.payment.fetch(razorpay_payment_id)
+            payment.payment_method = payment_detail.get('method', '')
+            payment.gateway_response = payment_detail
+        except Exception:
+            pass
+        payment.save()
 
         fulfill_paid_order(order, razorpay_payment_id)
 
@@ -290,16 +337,31 @@ class PaymentFailedView(APIView):
             user=request.user,
         )
 
-        PaymentHistory.objects.filter(
+        payment = PaymentHistory.objects.filter(
             razorpay_order_id=razorpay_order_id,
-            status='initiated'
-        ).update(
-            status='failed',
-            razorpay_payment_id=razorpay_payment_id or None,
-            failure_reason=error,
-            gateway_response=request.data,
-            completed_at=timezone.now(),
-        )
+            razorpay_payment_id=razorpay_payment_id
+        ).first()
+
+        if not payment:
+            payment = PaymentHistory.objects.filter(
+                razorpay_order_id=razorpay_order_id,
+                status='initiated'
+            ).first()
+
+        if not payment:
+            payment = PaymentHistory(
+                order=order,
+                user=request.user,
+                razorpay_order_id=razorpay_order_id,
+                amount=order.total_amount,
+            )
+
+        payment.status = 'failed'
+        payment.razorpay_payment_id = razorpay_payment_id or payment.razorpay_payment_id
+        payment.failure_reason = error
+        payment.gateway_response = request.data
+        payment.completed_at = timezone.now()
+        payment.save()
 
         if order.status == 'payment_not_received':
             order.status = 'payment_failed'
@@ -412,16 +474,34 @@ class RazorpayWebhookView(APIView):
         razorpay_order_id = payment_entity.get('order_id')
         razorpay_payment_id = payment_entity.get('id')
 
-        PaymentHistory.objects.filter(
+        payment = PaymentHistory.objects.filter(
             razorpay_order_id=razorpay_order_id,
-            status='initiated'
-        ).update(
-            status='success',
-            razorpay_payment_id=razorpay_payment_id,
-            payment_method=payment_entity.get('method'),
-            gateway_response=payment_entity,
-            completed_at=timezone.now(),
-        )
+            razorpay_payment_id=razorpay_payment_id
+        ).first()
+
+        if not payment:
+            payment = PaymentHistory.objects.filter(
+                razorpay_order_id=razorpay_order_id,
+                status='initiated'
+            ).first()
+
+        if not payment:
+            order = Order.objects.filter(razorpay_order_id=razorpay_order_id).first()
+            if order:
+                payment = PaymentHistory(
+                    order=order,
+                    user=order.user,
+                    razorpay_order_id=razorpay_order_id,
+                    amount=order.total_amount,
+                )
+
+        if payment:
+            payment.status = 'success'
+            payment.razorpay_payment_id = razorpay_payment_id
+            payment.payment_method = payment_entity.get('method')
+            payment.gateway_response = payment_entity
+            payment.completed_at = timezone.now()
+            payment.save()
 
         order = Order.objects.filter(razorpay_order_id=razorpay_order_id).first()
         if order:
@@ -430,17 +510,37 @@ class RazorpayWebhookView(APIView):
     def _handle_payment_failed(self, payload):
         payment_entity = payload.get('payment', {}).get('entity', {})
         razorpay_order_id = payment_entity.get('order_id')
+        razorpay_payment_id = payment_entity.get('id')
         error = payment_entity.get('error_description', 'Payment failed')
 
-        PaymentHistory.objects.filter(
+        payment = PaymentHistory.objects.filter(
             razorpay_order_id=razorpay_order_id,
-            status='initiated'
-        ).update(
-            status='failed',
-            failure_reason=error,
-            gateway_response=payment_entity,
-            completed_at=timezone.now(),
-        )
+            razorpay_payment_id=razorpay_payment_id
+        ).first()
+
+        if not payment:
+            payment = PaymentHistory.objects.filter(
+                razorpay_order_id=razorpay_order_id,
+                status='initiated'
+            ).first()
+
+        if not payment:
+            order = Order.objects.filter(razorpay_order_id=razorpay_order_id).first()
+            if order:
+                payment = PaymentHistory(
+                    order=order,
+                    user=order.user,
+                    razorpay_order_id=razorpay_order_id,
+                    amount=order.total_amount,
+                )
+
+        if payment:
+            payment.status = 'failed'
+            payment.razorpay_payment_id = razorpay_payment_id
+            payment.failure_reason = error
+            payment.gateway_response = payment_entity
+            payment.completed_at = timezone.now()
+            payment.save()
 
         order = Order.objects.filter(razorpay_order_id=razorpay_order_id).first()
         if order and order.status == 'payment_not_received':
