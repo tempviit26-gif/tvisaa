@@ -36,7 +36,7 @@ def api_error(error='An error occurred', details=None, status_code=status.HTTP_4
 
 
 def send_verification_otp(user, otp_code):
-    """Send a verification OTP via Email (Brevo) and WhatsApp (Twilio)."""
+    """Send a verification OTP via Email (Resend) and WhatsApp (Twilio)."""
     subject = f'{settings.STORE_NAME} — Verify Your Email'
     message = (
         f'Hello {user.name},\n\n'
@@ -48,31 +48,20 @@ def send_verification_otp(user, otp_code):
     
     success = False
     
-    # 1. Send via Email (Brevo REST API)
+    # 1. Send via Email (Resend through Django/Anymail)
     try:
-        print(f"\n[EMAIL DEBUG] Attempting to send OTP email to {user.email} via Brevo API")
-        import requests
-        headers = {
-            'accept': 'application/json',
-            'api-key': settings.ANYMAIL['BREVO_API_KEY'], # Still relying on this key in settings
-            'content-type': 'application/json'
-        }
-        payload = {
-            "sender": {"name": settings.STORE_NAME, "email": settings.DEFAULT_FROM_EMAIL},
-            "to": [{"email": user.email, "name": user.name}],
-            "subject": subject,
-            "textContent": message,
-        }
-        response = requests.post('https://api.brevo.com/v3/smtp/email', headers=headers, json=payload)
-        
-        if response.status_code in [200, 201, 202]:
-            print(f"[SUCCESS] OTP email successfully sent to {user.email}. Brevo MsgId: {response.json().get('messageId')}")
-            success = True
-        else:
-            print(f"[ERROR] Brevo API rejected the email! Status: {response.status_code}")
-            print(f"[ERROR] Brevo Response: {response.text}")
+        print(f"\n[EMAIL DEBUG] Attempting to send OTP email to {user.email} via Resend")
+        send_mail(
+            subject=subject,
+            message=message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+        print(f"[SUCCESS] OTP email successfully sent to {user.email}")
+        success = True
     except Exception as e:
-        print(f"[ERROR] [EMAIL DEBUG ERROR] Failed to perform Brevo API request to {user.email}")
+        print(f"[ERROR] [EMAIL DEBUG ERROR] Failed to send OTP email to {user.email}")
         print(f"[ERROR] [EMAIL EXCEPTION DETAIL]: {type(e).__name__} - {str(e)}")
         import traceback
         traceback.print_exc()

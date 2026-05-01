@@ -129,7 +129,6 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
@@ -209,15 +208,15 @@ CORS_ALLOWED_ORIGINS = config(
 CORS_ALLOW_CREDENTIALS = True
 
 # ──────────────────────────────────────────────
-# Email (SMTP — Django built-in)
+# Email (Resend Python SDK — direct API calls)
 # ──────────────────────────────────────────────
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = config('EMAIL_HOST', default='smtp.gmail.com')
-EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
-EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='Lumière Jewels <noreply@lumierejewels.com>')
+RESEND_API_KEY = config('RESEND_API_KEY', default='')
+# Also expose via ANYMAIL for any anymail-aware code
+ANYMAIL = {
+    "RESEND_API_KEY": RESEND_API_KEY,
+}
+EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@xiphora.tech')
 
 # ──────────────────────────────────────────────
 # Razorpay
@@ -239,11 +238,6 @@ TWILIO_WHATSAPP_NUMBER = config('TWILIO_WHATSAPP_NUMBER', default='')
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:3000')
 # Must match REVALIDATION_SECRET on the Vercel/Next.js side
 REVALIDATION_SECRET = config('REVALIDATION_SECRET', default='')
-
-# ──────────────────────────────────────────────
-# Store Info
-# ──────────────────────────────────────────────
-STORE_NAME = 'Lumière Jewels'
 
 # ──────────────────────────────────────────────
 # Jazzmin Admin Theme
@@ -281,14 +275,3 @@ JAZZMIN_UI_TWEAKS = {
     'theme': 'darkly',
     'dark_mode_theme': 'darkly',
 }
-
-# ──────────────────────────────────────────────
-# Email configuration (Brevo API)
-# ──────────────────────────────────────────────
-ANYMAIL = {
-    "BREVO_API_KEY": config('BREVO_API_KEY', default=''),
-}
-EMAIL_BACKEND = 'anymail.backends.brevo.EmailBackend'
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@xiphora.tech')
-
-

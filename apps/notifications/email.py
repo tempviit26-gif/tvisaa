@@ -1,148 +1,186 @@
-"""
-Email notifications using Django's built-in email (smtplib backend).
-"""
+"""Order email notifications — sent via the Resend Python SDK directly."""
 import logging
+
+import resend
 from django.conf import settings
-from django.core.mail import EmailMessage
 
 logger = logging.getLogger('apps.notifications')
 
 
+ORDER_EMAIL_TEMPLATES = {
+    'payment_received': (
+        'Payment Received',
+        'We have received your payment and your order is confirmed.',
+    ),
+    'payment_failed': (
+        'Payment Failed',
+        'We could not complete your payment. Please try again from checkout.',
+    ),
+    'preparing': (
+        'Preparing Your Order',
+        'Your order is now being carefully prepared.',
+    ),
+    'packed_shipped': (
+        'Order Packed and Shipped',
+        'Your order has been packed and is on its way to you.',
+    ),
+    'delivered': (
+        'Order Delivered',
+        'Your order has been delivered. We hope you love it!',
+    ),
+}
+
+
 def send_order_email(template, order, user):
-    """Send a transactional email for order events."""
+    """Send a transactional email via the Resend SDK for order status events."""
     if not user.email:
-        logger.warning('Email notification skipped — no email address')
+        logger.warning('Email notification skipped — no email address on user')
         return False
 
-    if template == 'order_confirmed':
-        subject = f'Order Confirmed — #{str(order.id)[:8].upper()}'
-        body = _build_confirmation_email(order, user)
-    elif template == 'order_shipped':
-        subject = f'Your Order Has Shipped — #{str(order.id)[:8].upper()}'
-        body = _build_shipped_email(order, user)
-    else:
+    template_config = ORDER_EMAIL_TEMPLATES.get(template)
+    if not template_config:
         logger.warning(f'Unknown email template: {template}')
         return False
 
+    status_label, intro = template_config
+    order_ref = str(order.id)[:8].upper()
+    subject = f'{status_label} - Order #{order_ref}'
+    html_body = _build_order_email(order, user, status_label, intro)
+
+    api_key = getattr(settings, 'RESEND_API_KEY', None)
+    if not api_key and hasattr(settings, 'ANYMAIL'):
+        api_key = settings.ANYMAIL.get('RESEND_API_KEY', '')
+    if not api_key:
+        logger.error('RESEND_API_KEY is not configured — email not sent')
+        return False
+
+    resend.api_key = api_key
+
     try:
-        email = EmailMessage(
-            subject=subject,
-            body=body,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            to=[user.email],
+        params = {
+            'from': settings.DEFAULT_FROM_EMAIL,
+            'to': [user.email],
+            'subject': subject,
+            'html': html_body,
+        }
+        result = resend.Emails.send(params)
+        email_id = result.get('id') if isinstance(result, dict) else getattr(result, 'id', '')
+        logger.info(
+            f'Email sent via Resend to {user.email} — template: {template} | id: {email_id}'
         )
-        email.content_subtype = 'html'
-        email.send(fail_silently=False)
-        logger.info(f'Email sent to {user.email} — template: {template}')
         return True
     except Exception as e:
-        logger.error(f'Email send failed to {user.email}: {e}')
+        logger.error(f'Resend email failed for {user.email}: {e}')
         return False
 
 
-def _build_confirmation_email(order, user):
-    """Build HTML email for order confirmation."""
+def _build_order_email(order, user, status_label, intro):
+    """Build a branded HTML order-status email body."""
+    # Build items rows
     items_html = ''
     for item in order.items.select_related('variant__product').all():
-        items_html += f'''
-        <tr>
-            <td style="padding: 12px; border-bottom: 1px solid #F2C4D0;">
-                {item.variant.product.name}<br>
-                <small style="color: #6B3A4A;">{item.variant.metal_type}
-                {f" | Size {item.variant.size}" if item.variant.size else ""}</small>
-            </td>
-            <td style="padding: 12px; border-bottom: 1px solid #F2C4D0; text-align: center;">{item.quantity}</td>
-            <td style="padding: 12px; border-bottom: 1px solid #F2C4D0; text-align: right;">₹{item.line_total:,.2f}</td>
-        </tr>
-        '''
+        product_name = item.variant.product.name if item.variant else 'Deleted Product'
+        metal_type = item.variant.metal_type if item.variant else ''
+        size = item.variant.size if item.variant and item.variant.size else ''
+        detail_parts = [p for p in [metal_type, ('Size ' + size) if size else ''] if p]
+        detail = ' | '.join(detail_parts)
+        line_total = '{:,.2f}'.format(item.line_total)
+        items_html += (
+            '<tr>'
+            '<td style="padding:12px;border-bottom:1px solid #F2C4D0;">'
+            + product_name
+            + '<br><small style="color:#6B3A4A;">' + detail + '</small>'
+            '</td>'
+            '<td style="padding:12px;border-bottom:1px solid #F2C4D0;text-align:center;">'
+            + str(item.quantity)
+            + '</td>'
+            '<td style="padding:12px;border-bottom:1px solid #F2C4D0;text-align:right;">INR '
+            + line_total
+            + '</td>'
+            '</tr>'
+        )
 
+    # Build address block
+    address_section = ''
     address = order.address
-    address_html = ''
     if address:
-        address_html = f'{address.full_name}<br>{address.street}<br>{address.city}, {address.state} — {address.pincode}'
+        addr_html = (
+            str(address.full_name) + '<br>'
+            + str(address.street) + '<br>'
+            + str(address.city) + ', ' + str(address.state) + ' - ' + str(address.pincode)
+        )
+        address_section = (
+            '<div style="background:#fff;padding:16px;border-radius:8px;'
+            'margin-top:20px;border-left:4px solid #8B1D52;">'
+            '<h3 style="color:#8B1D52;margin:0 0 8px;font-size:13px;'
+            'text-transform:uppercase;letter-spacing:1px;">Shipping To</h3>'
+            '<p style="color:#1A0A10;margin:0;font-size:14px;line-height:1.6;">'
+            + addr_html
+            + '</p></div>'
+        )
 
-    return f'''
-    <div style="font-family: 'Jost', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #FAF0F3;">
-        <div style="background: #8B1D52; padding: 24px; text-align: center;">
-            <h1 style="color: #fff; font-family: 'Cormorant Garamond', serif; margin: 0; font-size: 28px;">
-                {settings.STORE_NAME}
-            </h1>
-        </div>
+    store_name = getattr(settings, 'STORE_NAME', 'Lumiere Jewels')
+    order_ref = str(order.id)[:8].upper()
+    subtotal = '{:,.2f}'.format(order.subtotal_amount)
+    total = '{:,.2f}'.format(order.total_amount)
 
-        <div style="padding: 32px 24px;">
-            <h2 style="color: #8B1D52; font-family: 'Cormorant Garamond', serif; margin-top: 0;">
-                Thank you, {user.name}!
-            </h2>
-            <p style="color: #1A0A10;">Your order <strong>#{str(order.id)[:8].upper()}</strong> has been confirmed.</p>
+    html = (
+        '<!DOCTYPE html><html lang="en"><head>'
+        '<meta charset="UTF-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1.0">'
+        '</head><body style="margin:0;padding:0;background:#f4f4f4;">'
+        '<div style="font-family:Arial,sans-serif;max-width:600px;margin:32px auto;'
+        'background:#FAF0F3;border-radius:12px;overflow:hidden;'
+        'box-shadow:0 4px 24px rgba(0,0,0,0.08);">'
 
-            <table style="width: 100%; border-collapse: collapse; margin: 24px 0;">
-                <thead>
-                    <tr style="background: #F2C4D0;">
-                        <th style="padding: 12px; text-align: left; color: #8B1D52;">Item</th>
-                        <th style="padding: 12px; text-align: center; color: #8B1D52;">Qty</th>
-                        <th style="padding: 12px; text-align: right; color: #8B1D52;">Price</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {items_html}
-                </tbody>
-            </table>
+        # Header
+        '<div style="background:linear-gradient(135deg,#8B1D52 0%,#C9609A 100%);'
+        'padding:32px 24px;text-align:center;">'
+        '<h1 style="color:#fff;margin:0;font-size:26px;letter-spacing:1px;">'
+        + store_name
+        + '</h1>'
+        '<p style="color:rgba(255,255,255,0.85);margin:8px 0 0;font-size:14px;">'
+        'Fine Jewellery, Delivered with Love</p>'
+        '</div>'
 
-            <div style="text-align: right; margin: 16px 0;">
-                <p style="margin: 4px 0; color: #6B3A4A;">Subtotal: ₹{order.subtotal_amount:,.2f}</p>
-                <p style="margin: 4px 0; color: #27ae60; font-weight: 500;">Shipping: FREE</p>
-                <p style="margin: 8px 0 0; font-size: 20px; color: #8B1D52; font-weight: 600;">
-                    Total: ₹{order.total_amount:,.2f}
-                </p>
-            </div>
+        # Body
+        '<div style="padding:32px 24px;">'
+        '<h2 style="color:#8B1D52;margin-top:0;font-size:22px;">' + status_label + '</h2>'
+        '<p style="color:#1A0A10;font-size:16px;">Hello ' + user.name + ',</p>'
+        '<p style="color:#1A0A10;font-size:15px;">' + intro + '</p>'
+        '<p style="color:#1A0A10;">Order reference: '
+        '<strong style="color:#8B1D52;">#' + order_ref + '</strong></p>'
 
-            <div style="background: #fff; padding: 16px; border-radius: 8px; margin-top: 24px;">
-                <h3 style="color: #8B1D52; margin-top: 0; font-size: 14px; text-transform: uppercase;">Shipping To</h3>
-                <p style="color: #1A0A10; margin-bottom: 0;">{address_html}</p>
-            </div>
-        </div>
+        # Items table
+        '<table style="width:100%;border-collapse:collapse;margin:24px 0;">'
+        '<thead><tr style="background:#F2C4D0;">'
+        '<th style="padding:12px;text-align:left;color:#8B1D52;font-size:13px;text-transform:uppercase;">Item</th>'
+        '<th style="padding:12px;text-align:center;color:#8B1D52;font-size:13px;text-transform:uppercase;">Qty</th>'
+        '<th style="padding:12px;text-align:right;color:#8B1D52;font-size:13px;text-transform:uppercase;">Price</th>'
+        '</tr></thead>'
+        '<tbody>' + items_html + '</tbody>'
+        '</table>'
 
-        <div style="background: #1A0A10; padding: 24px; text-align: center;">
-            <p style="color: #C96B8A; margin: 0; font-size: 14px;">
-                © {settings.STORE_NAME} · Free Shipping on All Orders · BIS Hallmarked
-            </p>
-        </div>
-    </div>
-    '''
+        # Totals
+        '<div style="text-align:right;margin:16px 0;padding:16px;background:#fff;border-radius:8px;">'
+        '<p style="margin:4px 0;color:#6B3A4A;font-size:14px;">Subtotal: INR ' + subtotal + '</p>'
+        '<p style="margin:4px 0;color:#27ae60;font-size:14px;font-weight:500;">Shipping: FREE</p>'
+        '<p style="margin:12px 0 0;font-size:20px;color:#8B1D52;font-weight:700;">'
+        'Total: INR ' + total
+        + '</p></div>'
 
+        + address_section
 
-def _build_shipped_email(order, user):
-    """Build HTML email for order shipped."""
-    return f'''
-    <div style="font-family: 'Jost', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #FAF0F3;">
-        <div style="background: #8B1D52; padding: 24px; text-align: center;">
-            <h1 style="color: #fff; font-family: 'Cormorant Garamond', serif; margin: 0; font-size: 28px;">
-                {settings.STORE_NAME}
-            </h1>
-        </div>
+        + '</div>'
 
-        <div style="padding: 32px 24px; text-align: center;">
-            <div style="font-size: 48px; margin-bottom: 16px;">📦</div>
-            <h2 style="color: #8B1D52; font-family: 'Cormorant Garamond', serif;">
-                Your Order is on its Way!
-            </h2>
-            <p style="color: #1A0A10;">
-                Hi {user.name}, your order <strong>#{str(order.id)[:8].upper()}</strong> has been shipped!
-            </p>
-            <p style="color: #6B3A4A;">Expected delivery: 3-5 business days</p>
+        # Footer
+        '<div style="background:#1A0A10;padding:24px;text-align:center;">'
+        '<p style="color:#C96B8A;margin:0 0 6px;font-size:13px;">'
+        + store_name + ' &middot; Free Shipping on All Orders</p>'
+        '<p style="color:#6B3A4A;margin:0;font-size:11px;">'
+        'This is an automated email, please do not reply.</p>'
+        '</div>'
 
-            <div style="background: #fff; padding: 20px; border-radius: 8px; margin: 24px 0; display: inline-block;">
-                <p style="margin: 0; color: #6B3A4A; font-size: 14px;">Order Total</p>
-                <p style="margin: 8px 0 0; font-size: 24px; color: #8B1D52; font-weight: 600;">
-                    ₹{order.total_amount:,.2f}
-                </p>
-            </div>
-        </div>
-
-        <div style="background: #1A0A10; padding: 24px; text-align: center;">
-            <p style="color: #C96B8A; margin: 0; font-size: 14px;">
-                © {settings.STORE_NAME} · Free Shipping on All Orders
-            </p>
-        </div>
-    </div>
-    '''
+        '</div></body></html>'
+    )
+    return html
