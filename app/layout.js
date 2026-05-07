@@ -41,7 +41,7 @@ export default function RootLayout({ children }) {
             </head>
             <body className="font-jost bg-petal text-noir antialiased">
                 <Providers>
-                    <AnnouncementBar />
+                    // <AnnouncementBar />
                     <Navbar />
                     <main className="min-h-screen">{children}</main>
                     <Footer />
