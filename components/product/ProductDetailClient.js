@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import Image from 'next/image';
 import { ShoppingBag, Heart, ShieldCheck, Award, Lock } from 'lucide-react';
-import { cartAPI, wishlistAPI } from '@/lib/api';
+import { cartAPI, wishlistAPI, extractErrorMessage } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import { useCart } from '@/providers/CartProvider';
 import toast from 'react-hot-toast';
@@ -45,13 +45,20 @@ export default function ProductDetailClient({ product }) {
     const selectedVariant = variants.find(v => v.id === selectedVariantId) || null;
 
     const addToCartMutation = useMutation({
-        mutationFn: () => cartAPI.addItem({ variant_id: selectedVariant.id, quantity: 1 }),
+        mutationFn: () => cartAPI.addItem({ 
+            variant_id: selectedVariant.id, 
+            quantity: 1,
+            product_name: activeProduct.name,
+            primary_image: activeProduct.images?.[0]?.cloudinary_url || '',
+            variant_detail: { metal_type: selectedVariant?.metal_type, size: selectedVariant?.size },
+            price: Number((!!activeProduct.discounted_price && Number(activeProduct.discounted_price) > 0) ? activeProduct.discounted_price : activeProduct.base_price)
+        }),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cart });
             toast.success('Added to cart');
             openCart();
         },
-        onError: (err) => toast.error(err.response?.data?.error || 'Failed to add to cart'),
+        onError: (err) => toast.error(extractErrorMessage(err, 'Failed to add to cart')),
     });
 
     const addToWishlistMutation = useMutation({
@@ -60,7 +67,7 @@ export default function ProductDetailClient({ product }) {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.wishlist });
             toast.success('Added to wishlist');
         },
-        onError: (err) => toast.error(err.response?.data?.error || 'Already in wishlist'),
+        onError: (err) => toast.error(extractErrorMessage(err, 'Already in wishlist')),
     });
 
     if (!activeProduct) return null;
@@ -254,10 +261,6 @@ export default function ProductDetailClient({ product }) {
                         <div className="flex gap-4 mb-12">
                             <button 
                                 onClick={() => {
-                                    if (!session) {
-                                        toast.error('Please sign in to add to cart');
-                                        return;
-                                    }
                                     if (!selectedVariant) {
                                         toast.error('Please select a variant');
                                         return;
@@ -274,10 +277,6 @@ export default function ProductDetailClient({ product }) {
                             </button>
                             <button 
                                 onClick={() => {
-                                    if (!session) {
-                                        toast.error('Please sign in');
-                                        return;
-                                    }
                                     addToWishlistMutation.mutate();
                                 }}
                                 disabled={addToWishlistMutation.isPending}

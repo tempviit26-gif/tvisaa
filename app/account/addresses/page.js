@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { authAPI } from '@/lib/api';
+import { authAPI, extractErrorMessage } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import { FiMapPin, FiPlus, FiTrash2, FiCheck } from 'react-icons/fi';
 import toast from 'react-hot-toast';
@@ -33,7 +33,7 @@ export default function AddressesPage() {
             setForm({ full_name: '', street: '', city: '', state: '', pincode: '' });
             toast.success('Address added');
         },
-        onError: () => toast.error('Failed to add address'),
+        onError: (err) => toast.error(extractErrorMessage(err, 'Failed to add address')),
     });
 
     const deleteMutation = useMutation({

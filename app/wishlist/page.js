@@ -21,7 +21,6 @@ export default function WishlistPage() {
             const res = await wishlistAPI.getWishlist();
             return res.data.data;
         },
-        enabled: !!session,
     });
 
     const removeMutation = useMutation({
@@ -31,12 +30,6 @@ export default function WishlistPage() {
             toast.success('Removed from wishlist');
         },
     });
-
-    // Auth gate — after all hooks
-    if (status === 'unauthenticated') {
-        router.push('/auth/login');
-        return null;
-    }
 
     const items = wishlist || [];
 

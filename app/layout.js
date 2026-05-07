@@ -23,11 +23,11 @@ const jost = Jost({
 });
 
 export const metadata = {
-    title: 'Lumière Jewels — Exquisite Fine Jewelry',
+    title: 'Tvisaa - For You',
     description: 'Discover BIS hallmarked fine jewelry. Handcrafted rings, necklaces, bangles, earrings & bracelets in gold, diamond & silver. Free shipping on all orders.',
     keywords: 'jewelry, gold, diamond, silver, rings, necklaces, bangles, earrings, bracelets, BIS hallmarked',
     openGraph: {
-        title: 'Lumière Jewels — Exquisite Fine Jewelry',
+        title: 'Tvisaa - For You',
         description: 'Discover BIS hallmarked fine jewelry with free shipping on all orders.',
         type: 'website',
     },
@@ -41,7 +41,7 @@ export default function RootLayout({ children }) {
             </head>
             <body className="font-jost bg-petal text-noir antialiased">
                 <Providers>
-                    // <AnnouncementBar />
+                    {/* <AnnouncementBar /> */}
                     <Navbar />
                     <main className="min-h-screen">{children}</main>
                     <Footer />

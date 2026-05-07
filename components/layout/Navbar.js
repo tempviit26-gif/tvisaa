@@ -24,7 +24,6 @@ export default function Navbar() {
             const res = await cartAPI.getCart();
             return res.data.data;
         },
-        enabled: !!session?.accessToken,
         staleTime: 0, // Always fetch fresh to check stock availability
         refetchOnWindowFocus: true, // Refetch when user switches tabs back
         retry: false,
@@ -113,15 +112,13 @@ export default function Navbar() {
                                 <FiSearch size={20} />
                             </button>
 
-                            {session && (
-                                <Link
-                                    href="/wishlist"
-                                    className="p-2 text-noir hover:text-deep-rose transition-colors hidden sm:block"
-                                    aria-label="Wishlist"
-                                >
-                                    <FiHeart size={20} />
-                                </Link>
-                            )}
+                            <Link
+                                href="/wishlist"
+                                className="p-2 text-noir hover:text-deep-rose transition-colors hidden sm:block"
+                                aria-label="Wishlist"
+                            >
+                                <FiHeart size={20} />
+                            </Link>
 
                             <button
                                 onClick={toggleCart}

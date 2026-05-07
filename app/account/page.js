@@ -3,7 +3,7 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { authAPI } from '@/lib/api';
+import { authAPI, extractErrorMessage } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import Link from 'next/link';
 import { FiUser, FiPackage, FiMapPin, FiHeart, FiLogOut } from 'react-icons/fi';
@@ -31,7 +31,7 @@ export default function AccountPage() {
             toast.success('Profile updated');
             setEditing(false);
         },
-        onError: () => toast.error('Failed to update profile'),
+        onError: (err) => toast.error(extractErrorMessage(err, 'Failed to update profile')),
     });
 
     // Auth gate — after all hooks

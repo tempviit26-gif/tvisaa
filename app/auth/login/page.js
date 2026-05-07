@@ -5,7 +5,7 @@ import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { authAPI } from '@/lib/api';
+import { authAPI, extractErrorMessage } from '@/lib/api';
 import toast from 'react-hot-toast';
 
 export default function LoginPage() {
@@ -47,7 +47,7 @@ export default function LoginPage() {
                 toast.error('Please verify your email first');
                 router.push(`/auth/verify-email?email=${encodeURIComponent(form.email)}`);
             } else {
-                toast.error(err.response?.data?.error || 'Invalid email or password');
+                toast.error(extractErrorMessage(err, 'Invalid email or password'));
             }
             setLoading(false);
         }

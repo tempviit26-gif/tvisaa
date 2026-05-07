@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { authAPI, cartAPI, ordersAPI } from '@/lib/api';
+import { authAPI, cartAPI, ordersAPI, extractErrorMessage } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import { openRazorpayCheckout } from '@/lib/razorpay';
 import { FiCheck, FiPlus } from 'react-icons/fi';
@@ -60,7 +60,7 @@ export default function CheckoutPage() {
 
     // Auth gate — after all hooks
     if (status === 'unauthenticated') {
-        router.push('/auth/login');
+        router.push('/auth/login?callbackUrl=/checkout');
         return null;
     }
 
@@ -109,7 +109,7 @@ export default function CheckoutPage() {
                 },
             });
         } catch (err) {
-            toast.error(err.response?.data?.error || 'Failed to create order');
+            toast.error(extractErrorMessage(err, 'Failed to create order'));
         } finally {
             setProcessing(false);
         }

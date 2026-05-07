@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { authAPI } from '@/lib/api';
+import { authAPI, extractErrorMessage } from '@/lib/api';
 import toast from 'react-hot-toast';
 
 export default function RegisterPage() {
@@ -37,7 +37,7 @@ export default function RegisterPage() {
         } catch (err) {
             const details = err.response?.data?.details;
             if (details?.email) toast.error('Email already registered');
-            else toast.error(err.response?.data?.error || 'Registration failed');
+            else toast.error(extractErrorMessage(err, 'Registration failed'));
         } finally {
             setLoading(false);
         }

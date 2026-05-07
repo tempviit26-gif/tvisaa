@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { FiX, FiMinus, FiPlus, FiTrash2, FiShoppingBag } from 'react-icons/fi';
 import { useCart } from '@/providers/CartProvider';
-import { cartAPI } from '@/lib/api';
+import { cartAPI, extractErrorMessage } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -139,7 +139,7 @@ export default function CartDrawer({ isOpen }) {
             const res = await cartAPI.getCart();
             return res.data.data;
         },
-        enabled: !!session && isOpen,
+        enabled: isOpen,
         staleTime: 0,
         refetchOnWindowFocus: true,
     });
@@ -172,7 +172,7 @@ export default function CartDrawer({ isOpen }) {
         },
         onError: (err, newQuantityObj, context) => {
             queryClient.setQueryData(QUERY_KEYS.cart, context.previousCart);
-            toast.error(err.response?.data?.error || 'Failed to update stock');
+            toast.error(extractErrorMessage(err, 'Failed to update stock'));
         },
         onSettled: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cart });
@@ -212,21 +212,8 @@ export default function CartDrawer({ isOpen }) {
                     </button>
                 </div>
 
-                {/* Items */}
                 <div className="flex-1 overflow-y-auto p-6">
-                    {!session ? (
-                        <div className="flex flex-col items-center justify-center h-full text-center">
-                            <FiShoppingBag size={48} className="text-blush mb-4" />
-                            <p className="text-mid mb-4">Sign in to view your cart</p>
-                            <Link
-                                href="/auth/login"
-                                onClick={closeCart}
-                                className="bg-deep-rose text-white px-8 py-3 text-sm font-medium tracking-wide hover:bg-deep-rose/90 transition-colors"
-                            >
-                                Sign In
-                            </Link>
-                        </div>
-                    ) : isLoading ? (
+                    {isLoading ? (
                         <div className="space-y-6">
                             {[1, 2, 3].map((i) => (
                                 <div key={i} className="flex gap-4 pb-5 border-b border-blush/30">
@@ -270,7 +257,7 @@ export default function CartDrawer({ isOpen }) {
                 </div>
 
                 {/* Footer */}
-                {session && items.length > 0 && (
+                {items.length > 0 && (
                     <div className="border-t border-blush/50 bg-white shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)] p-6 z-10">
                         <div className="space-y-3 mb-6">
                             <div className="flex justify-between text-base">

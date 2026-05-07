@@ -3,7 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { useParams, useRouter } from 'next/navigation';
-import { ordersAPI } from '@/lib/api';
+import { ordersAPI, extractErrorMessage } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import Image from 'next/image';
 import { FiShoppingBag, FiCheck, FiTruck, FiPackage } from 'react-icons/fi';
@@ -50,7 +50,7 @@ export default function OrderDetailPage() {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.orders });
             toast.success('Order cancelled');
         },
-        onError: (err) => toast.error(err.response?.data?.error || 'Cannot cancel order'),
+        onError: (err) => toast.error(extractErrorMessage(err, 'Cannot cancel order')),
     });
 
     if (isLoading) {

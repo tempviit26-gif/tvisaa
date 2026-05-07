@@ -79,11 +79,22 @@ export default function OrdersPage() {
                                 <span>{order.item_count} item{order.item_count > 1 ? 's' : ''}</span>
                                 <span className="font-medium text-noir">₹{Number(order.total_amount).toLocaleString('en-IN')}</span>
                             </div>
-                            <p className="text-xs text-mid/60 mt-2">
-                                {new Date(order.created_at).toLocaleDateString('en-IN', {
-                                    year: 'numeric', month: 'long', day: 'numeric'
-                                })}
-                            </p>
+                            <div className="flex items-center justify-between mt-2">
+                                <p className="text-xs text-mid/60">
+                                    {new Date(order.created_at).toLocaleDateString('en-IN', {
+                                        year: 'numeric', month: 'long', day: 'numeric'
+                                    })}
+                                </p>
+                                <button
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        window.open(`https://wa.me/919999999999?text=Hi, I need help with my order : ${order.id}`, '_blank');
+                                    }}
+                                    className="text-xs px-3 py-1 bg-green-100 text-green-800 rounded-full font-medium hover:bg-green-200 transition-colors"
+                                >
+                                    Help
+                                </button>
+                            </div>
                         </Link>
                     ))}
                 </div>

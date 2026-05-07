@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { authAPI } from '@/lib/api';
+import { authAPI, extractErrorMessage } from '@/lib/api';
 import toast from 'react-hot-toast';
 
 function VerifyEmailContent() {
@@ -93,8 +93,7 @@ function VerifyEmailContent() {
                 router.refresh();
             }
         } catch (err) {
-            const errorMsg = err.response?.data?.error || 'Invalid or expired OTP';
-            toast.error(errorMsg);
+            toast.error(extractErrorMessage(err, 'Invalid or expired OTP'));
         } finally {
             setLoading(false);
         }
