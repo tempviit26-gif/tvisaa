@@ -158,6 +158,35 @@ class VerifyOTPView(APIView):
         user.save()
         otp_obj.delete()
 
+        # Merge guest cart and wishlist if any
+        guest_id = request.headers.get('X-Guest-ID')
+        if guest_id:
+            from apps.cart.models import Cart
+            from apps.wishlist.models import Wishlist
+            
+            # Merge Cart
+            guest_cart = Cart.objects.filter(guest_id=guest_id).first()
+            if guest_cart:
+                user_cart, created = Cart.objects.get_or_create(user=user)
+                if not created:
+                    # Move items from guest cart to user cart
+                    for item in guest_cart.items.all():
+                        existing = user_cart.items.filter(variant=item.variant).first()
+                        if existing:
+                            existing.quantity += item.quantity
+                            existing.save()
+                        else:
+                            item.cart = user_cart
+                            item.save()
+                    guest_cart.delete()
+                else:
+                    guest_cart.user = user
+                    guest_cart.guest_id = None
+                    guest_cart.save()
+            
+            # Merge Wishlist
+            Wishlist.objects.filter(guest_id=guest_id).update(user=user, guest_id=None)
+
         # Generate JWT tokens so the user is auto-logged-in
         refresh = RefreshToken.for_user(user)
 
@@ -206,6 +235,36 @@ class LoginView(APIView):
             return api_error('Invalid credentials', serializer.errors, status.HTTP_401_UNAUTHORIZED)
 
         user = serializer.validated_data['user']
+
+        # Merge guest cart and wishlist if any
+        guest_id = request.headers.get('X-Guest-ID')
+        if guest_id:
+            from apps.cart.models import Cart
+            from apps.wishlist.models import Wishlist
+            
+            # Merge Cart
+            guest_cart = Cart.objects.filter(guest_id=guest_id).first()
+            if guest_cart:
+                user_cart, created = Cart.objects.get_or_create(user=user)
+                if not created:
+                    # Move items from guest cart to user cart
+                    for item in guest_cart.items.all():
+                        existing = user_cart.items.filter(variant=item.variant).first()
+                        if existing:
+                            existing.quantity += item.quantity
+                            existing.save()
+                        else:
+                            item.cart = user_cart
+                            item.save()
+                    guest_cart.delete()
+                else:
+                    guest_cart.user = user
+                    guest_cart.guest_id = None
+                    guest_cart.save()
+            
+            # Merge Wishlist
+            Wishlist.objects.filter(guest_id=guest_id).update(user=user, guest_id=None)
+
         refresh = RefreshToken.for_user(user)
 
         return api_response({

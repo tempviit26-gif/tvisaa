@@ -1,17 +1,28 @@
 from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny
 from django.shortcuts import get_object_or_404
 from django.db.models import Prefetch
 from .models import Cart, CartItem
 from .serializers import CartSerializer, CartItemCreateSerializer, CartItemUpdateSerializer
 from apps.products.models import ProductVariant, ProductImage
 
+def get_cart_identifier(request):
+    if request.user.is_authenticated:
+        return {'user': request.user}
+    
+    guest_id = request.headers.get('X-Guest-ID')
+    if not guest_id:
+        return None
+    return {'guest_id': guest_id}
 
-def _cart_with_prefetch(user):
-    """Return the user's cart (creating if absent) with all related data prefetched in 3 queries."""
-    cart, _ = Cart.objects.get_or_create(user=user)
+def _cart_with_prefetch(identifier):
+    """Return the user's or guest's cart (creating if absent) with all related data prefetched in 3 queries."""
+    if not identifier:
+        return None
+        
+    cart, _ = Cart.objects.get_or_create(**identifier)
     return Cart.objects.prefetch_related(
         Prefetch(
             'items',
@@ -37,20 +48,28 @@ def api_error(error='An error occurred', details=None, status_code=status.HTTP_4
 
 
 class CartView(APIView):
-    """GET /api/cart/ — Get user's cart."""
-    permission_classes = [IsAuthenticated]
+    """GET /api/cart/ — Get user's or guest's cart."""
+    permission_classes = [AllowAny]
 
     def get(self, request):
-        cart = _cart_with_prefetch(request.user)
+        identifier = get_cart_identifier(request)
+        if not identifier:
+            return api_response({'items': [], 'total_items': 0, 'subtotal': 0})
+            
+        cart = _cart_with_prefetch(identifier)
         serializer = CartSerializer(cart)
         return api_response(serializer.data)
 
 
 class CartItemAddView(APIView):
     """POST /api/cart/items/ — Add item to cart."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def post(self, request):
+        identifier = get_cart_identifier(request)
+        if not identifier:
+            return api_error('Missing authentication or guest ID', status_code=status.HTTP_401_UNAUTHORIZED)
+            
         serializer = CartItemCreateSerializer(data=request.data)
         if not serializer.is_valid():
             return api_error('Validation failed', serializer.errors)
@@ -61,7 +80,7 @@ class CartItemAddView(APIView):
         if variant.stock < quantity:
             return api_error(f'Only {variant.stock} items available in stock')
 
-        cart, _ = Cart.objects.get_or_create(user=request.user)
+        cart, _ = Cart.objects.get_or_create(**identifier)
 
         # Update quantity if item already in cart
         cart_item, created = CartItem.objects.get_or_create(
@@ -75,15 +94,19 @@ class CartItemAddView(APIView):
             cart_item.save()
 
         cart.save()  # Update timestamp
-        return api_response(CartSerializer(_cart_with_prefetch(request.user)).data, 'Item added to cart')
+        return api_response(CartSerializer(_cart_with_prefetch(identifier)).data, 'Item added to cart')
 
 
 class CartItemUpdateView(APIView):
     """PUT /api/cart/items/{id}/ — Update item quantity."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def put(self, request, pk):
-        cart = get_object_or_404(Cart, user=request.user)
+        identifier = get_cart_identifier(request)
+        if not identifier:
+            return api_error('Unauthorized', status_code=status.HTTP_401_UNAUTHORIZED)
+            
+        cart = get_object_or_404(Cart, **identifier)
         cart_item = get_object_or_404(CartItem, pk=pk, cart=cart)
 
         serializer = CartItemUpdateSerializer(data=request.data)
@@ -97,27 +120,35 @@ class CartItemUpdateView(APIView):
         cart_item.quantity = quantity
         cart_item.save()
         cart.save()
-        return api_response(CartSerializer(_cart_with_prefetch(request.user)).data, 'Cart updated')
+        return api_response(CartSerializer(_cart_with_prefetch(identifier)).data, 'Cart updated')
 
 
 class CartItemDeleteView(APIView):
     """DELETE /api/cart/items/{id}/ — Remove item from cart."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def delete(self, request, pk):
-        cart = get_object_or_404(Cart, user=request.user)
+        identifier = get_cart_identifier(request)
+        if not identifier:
+            return api_error('Unauthorized', status_code=status.HTTP_401_UNAUTHORIZED)
+            
+        cart = get_object_or_404(Cart, **identifier)
         cart_item = get_object_or_404(CartItem, pk=pk, cart=cart)
         cart_item.delete()
         cart.save()
-        return api_response(CartSerializer(_cart_with_prefetch(request.user)).data, 'Item removed from cart')
+        return api_response(CartSerializer(_cart_with_prefetch(identifier)).data, 'Item removed from cart')
 
 
 class CartClearView(APIView):
     """DELETE /api/cart/clear/ — Clear all items from cart."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def delete(self, request):
-        cart = get_object_or_404(Cart, user=request.user)
+        identifier = get_cart_identifier(request)
+        if not identifier:
+            return api_error('Unauthorized', status_code=status.HTTP_401_UNAUTHORIZED)
+            
+        cart = get_object_or_404(Cart, **identifier)
         cart.items.all().delete()
         cart.save()
-        return api_response(CartSerializer(_cart_with_prefetch(request.user)).data, 'Cart cleared')
+        return api_response(CartSerializer(_cart_with_prefetch(identifier)).data, 'Cart cleared')

@@ -1,12 +1,21 @@
 from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny
 from django.shortcuts import get_object_or_404
 from django.db.models import Prefetch
 from .models import Wishlist
 from .serializers import WishlistSerializer
 from apps.products.models import ProductImage
+
+def get_wishlist_identifier(request):
+    if request.user.is_authenticated:
+        return {'user': request.user}
+    
+    guest_id = request.headers.get('X-Guest-ID')
+    if not guest_id:
+        return None
+    return {'guest_id': guest_id}
 
 
 def api_response(data=None, message='Success', success=True, status_code=status.HTTP_200_OK):
@@ -18,11 +27,15 @@ def api_error(error='An error occurred', details=None, status_code=status.HTTP_4
 
 
 class WishlistListView(APIView):
-    """GET /api/wishlist/ — List user's wishlist."""
-    permission_classes = [IsAuthenticated]
+    """GET /api/wishlist/ — List user's or guest's wishlist."""
+    permission_classes = [AllowAny]
 
     def get(self, request):
-        items = Wishlist.objects.filter(user=request.user).select_related(
+        identifier = get_wishlist_identifier(request)
+        if not identifier:
+            return api_response([])
+            
+        items = Wishlist.objects.filter(**identifier).select_related(
             'product__category', 'product__subcategory'
         ).prefetch_related(
             Prefetch(
@@ -34,29 +47,42 @@ class WishlistListView(APIView):
         return api_response(serializer.data)
 
 
-
 class WishlistAddView(APIView):
-    """POST /api/wishlist/ — Add product to wishlist."""
-    permission_classes = [IsAuthenticated]
+    """POST /api/wishlist/add/ — Add product to wishlist."""
+    permission_classes = [AllowAny]
 
     def post(self, request):
-        serializer = WishlistSerializer(data=request.data, context={'request': request})
-        if not serializer.is_valid():
-            return api_error('Validation failed', serializer.errors)
-
-        # Check if already wishlisted
-        if Wishlist.objects.filter(user=request.user, product_id=request.data.get('product')).exists():
+        identifier = get_wishlist_identifier(request)
+        if not identifier:
+            return api_error('Unauthorized', status_code=status.HTTP_401_UNAUTHORIZED)
+            
+        # We need to manually validate since the serializer expects a User in context if we rely on its defaults
+        product_id = request.data.get('product')
+        if not product_id:
+            return api_error('Product ID is required')
+            
+        if Wishlist.objects.filter(**identifier, product_id=product_id).exists():
             return api_error('Product already in wishlist')
 
-        serializer.save()
+        # Since we modified the model, we can just create it directly
+        wishlist_item = Wishlist.objects.create(**identifier, product_id=product_id)
+        
+        # Reload to get related fields for the serializer
+        wishlist_item = Wishlist.objects.select_related('product__category', 'product__subcategory').get(pk=wishlist_item.pk)
+        
+        serializer = WishlistSerializer(wishlist_item)
         return api_response(serializer.data, 'Added to wishlist', status_code=status.HTTP_201_CREATED)
 
 
 class WishlistRemoveView(APIView):
     """DELETE /api/wishlist/{id}/ — Remove from wishlist."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def delete(self, request, pk):
-        item = get_object_or_404(Wishlist, pk=pk, user=request.user)
+        identifier = get_wishlist_identifier(request)
+        if not identifier:
+            return api_error('Unauthorized', status_code=status.HTTP_401_UNAUTHORIZED)
+            
+        item = get_object_or_404(Wishlist, pk=pk, **identifier)
         item.delete()
         return api_response(message='Removed from wishlist')
