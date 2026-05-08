@@ -9,41 +9,47 @@ export default function ReturnAndExchange() {
         {
             eyebrow: "Customer Care",
             title: "Return and Exchange",
-            intro: "At Tvisaa_for You, we maintain strict quality and hygiene standards for all our products.",
+            intro: "At Tvisaa for You, every piece is carefully inspected and securely packaged to meet our quality standards.",
             sections: [
                 {
-                    heading: "No Returns / Exchanges",
+                    heading: "Returns & Exchanges",
                     list: [
-                        "All sales are final. We do not offer returns or general exchanges."
+                        "We do not offer returns or general exchanges once a product is delivered. All sales are final."
                     ],
                 },
                 {
-                    heading: "Damaged Items",
+                    heading: "Damaged or Defective Items",
                     list: [
-                        "We only offer exchanges in case the product is damaged during transit.",
-                        "To request an exchange a complete unboxing video is required (from opening the package to clearly showing the defect)",
-                        " The request must be raised within 24 hours of delivery"
+                        "We offer exchange only in case the product is received damaged or defective."
                     ],
                 },
+                {
+                    heading: "To be eligible for an exchange:",
+                    list: [
+                        "A request must be raised within 48 hours of delivery",
+                        "A complete unboxing video is required (from sealed package to clearly showing the issue)"
+                    ],
+                },
+                {list:["This helps us ensure a fair and transparent resolution process."]},
                 {
                     heading: "Exchange Conditions",
                     list: [
                         "Exchanges are subject to product availability",
-                        "You may choose a product of equal or more value",
-                        "If you select a higher-value item, the difference in amount will be payable"
+                        "You may select a product of equal or higher value",
+                        "If a higher-value item is chosen, the price difference must be paid"
                     ],
                 },
                 {
                     heading: "Cancellations",
                     list: [
-                        "Orders can only be cancelled before they are shipped. Once shipped, cancellations are not possible."
+                        "Orders can only be cancelled before they are shipped. Once dispatched, cancellations are not possible."
                     ],
                 },
                 {
                     heading: "Important Note",
                     list: [
-                        "We recommend recording an unboxing video for all orders, as it is required to process any damage-related claims."
-                    ],
+                        "We strongly recommend recording an unboxing video for all orders, as it is required to process any damage-related claims."
+                    ]
                 },
                 {
                     heading: "Contact Us",

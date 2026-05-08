@@ -9,44 +9,43 @@ export default function CashOnDeliveryPage() {
     {
       eyebrow: "Customer Care",
       title: "Cash on Delivery",
-      intro: "At Tvisaa_for You, we offer Cash on Delivery (COD) as a convenient payment option.",
+      intro: "At Tvisaa for You, we offer Cash on Delivery (COD) as a convenient payment option for our customers.",
       sections:
         [
           {
             heading: "COD Charges",
             list: [
-              "A convenience fee of ₹99 is applicable on all COD orders.",
-              "This fee is non-refundable."
+              "A convenience fee of ₹99 is applicable on all COD orders. This fee covers handling and logistics costs and is non-refundable."
             ]
           },
           {
             heading: "Order Confirmation",
             list: [
-              "COD orders may be subject to confirmation via WhatsApp or call before dispatch."
+              "COD orders may be subject to confirmation via WhatsApp or call before dispatch to ensure smooth processing."
             ]
           },
           {
             heading: "Order Processing",
             list: [
-              "COD orders are processed after confirmation (where applicable) and may take slightly longer than prepaid orders."
+              "Once confirmed, COD orders are processed and dispatched within 24–48 hours. In some cases, processing may begin only after confirmation is completed."
             ]
           },
           {
             heading: "Delivery",
             list: [
-              "Customers are requested to be available to receive their order at the time of delivery."
+              "Please ensure availability at the provided address to receive your order. Missed deliveries may lead to delays or cancellation by the courier partner."
             ]
           },
           {
             heading: "Exchanges",
             list: [
-              "COD orders are eligible for exchange as per our Return & Exchange Policy. We do not offer returns."
+              "COD orders are eligible for exchange only in case of damaged or defective items, as per our Return & Exchange Policy. We do not offer returns."
             ]
           },
           {
             heading: "Policy Note",
             list: [
-              "The COD fee helps us ensure secure order processing and a reliable delivery experience."
+              "The COD fee helps us maintain secure order handling and ensure a reliable delivery experience."
             ]
           },
           {
