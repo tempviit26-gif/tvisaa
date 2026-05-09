@@ -87,3 +87,4 @@ class OrderDetailSerializer(serializers.ModelSerializer):
 class CreateOrderSerializer(serializers.Serializer):
     address_id = serializers.UUIDField()
     discount_code = serializers.CharField(required=False, allow_blank=True, default='')
+    payment_method = serializers.CharField(required=False, default='razorpay')

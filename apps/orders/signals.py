@@ -40,3 +40,15 @@ def handle_status_change(sender, instance, created, **kwargs):
         )
     except Exception as e:
         logger.error(f'Email notification failed for order #{str(order.id)[:8]}: {e}')
+
+    if status_val in ('payment_received', 'preparing'):
+        # Only send if the order has never reached a confirmed state before
+        past_confirmed = OrderStatusHistory.objects.filter(
+            order=order,
+            status__in=['payment_received', 'preparing'],
+            created_at__lt=instance.created_at
+        ).exists()
+        
+        if not past_confirmed:
+            from apps.notifications.email import send_admin_order_email
+            send_admin_order_email(order, user)

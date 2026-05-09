@@ -1,6 +1,7 @@
 import uuid
 from django.conf import settings
 from django.db import models
+from decimal import Decimal
 
 
 class Order(models.Model):
@@ -40,8 +41,12 @@ class Order(models.Model):
         return f'Order #{str(self.id)[:8]} - {self.user.name}'
 
     def save(self, *args, **kwargs):
-        self.shipping_charge = 0.00
-        self.total_amount = self.subtotal_amount - self.discount_amount
+        if not self.shipping_charge:
+            self.shipping_charge = Decimal('0.00')
+        else:
+            self.shipping_charge = Decimal(str(self.shipping_charge))
+            
+        self.total_amount = self.subtotal_amount - self.discount_amount + self.shipping_charge
 
         original_order = None
         if self.pk:

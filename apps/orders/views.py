@@ -137,15 +137,23 @@ class CreateOrderView(APIView):
             except Exception:
                 pass
 
-        # BUSINESS RULE: Shipping is ALWAYS free
-        shipping_charge = Decimal('0.00')
-        total_amount = subtotal - discount_amount
+        payment_method = serializer.validated_data.get('payment_method', 'razorpay')
+
+        # BUSINESS RULE: Shipping is ALWAYS free unless COD
+        if payment_method == 'COD':
+            shipping_charge = Decimal('99.00')
+            initial_status = 'payment_not_received'
+        else:
+            shipping_charge = Decimal('0.00')
+            initial_status = 'payment_not_received'
+
+        total_amount = subtotal - discount_amount + shipping_charge
 
         # Create order
         order = Order.objects.create(
             user=user,
             address=address,
-            status='payment_not_received',
+            status=initial_status,
             subtotal_amount=subtotal,
             shipping_charge=shipping_charge,
             discount_amount=discount_amount,
@@ -162,6 +170,28 @@ class CreateOrderView(APIView):
             )
 
         # Order history and logging flows are now natively fired upon .save()
+
+        if payment_method == 'COD':
+            # Update status to trigger email after items are created
+            order.status = 'preparing'
+            order.save()
+
+            # Deduct stock and clear cart immediately
+            for item in cart_items:
+                if item.variant:
+                    item.variant.stock -= item.quantity
+                    item.variant.save()
+            try:
+                cart.items.all().delete()
+            except Exception:
+                pass
+            
+            return api_response({
+                'order_id': str(order.id),
+                'amount': float(total_amount),
+                'currency': 'INR',
+                'payment_method': 'COD'
+            }, 'Order created successfully', status_code=status.HTTP_201_CREATED)
 
         # Create Razorpay order
         try:

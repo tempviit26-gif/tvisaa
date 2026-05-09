@@ -164,12 +164,16 @@ def _build_order_email(order, user, status_label, intro):
         # Totals
         '<div style="text-align:right;margin:16px 0;padding:16px;background:#fff;border-radius:8px;">'
         '<p style="margin:4px 0;color:#6B3A4A;font-size:14px;">Subtotal: INR ' + subtotal + '</p>'
-        '<p style="margin:4px 0;color:#27ae60;font-size:14px;font-weight:500;">Shipping: FREE</p>'
+        '<p style="margin:4px 0;color:#6B3A4A;font-size:14px;font-weight:500;">Shipping: ' + ('FREE' if order.shipping_charge == 0 else 'INR ' + '{:,.2f}'.format(order.shipping_charge)) + '</p>'
         '<p style="margin:12px 0 0;font-size:20px;color:#8B1D52;font-weight:700;">'
         'Total: INR ' + total
         + '</p></div>'
 
         + address_section
+        
+        + '<div style="text-align:center;margin-top:24px;">'
+        + '<a href="' + getattr(settings, 'FRONTEND_URL', 'http://localhost:3000') + '/account/orders/' + str(order.id) + '" style="background:#8B1D52;color:#fff;text-decoration:none;padding:12px 24px;border-radius:4px;font-weight:bold;display:inline-block;">View Your Order</a>'
+        + '</div>' 
 
         + '</div>'
 
@@ -184,3 +188,65 @@ def _build_order_email(order, user, status_label, intro):
         '</div></body></html>'
     )
     return html
+
+
+def send_admin_order_email(order, user):
+    """Send an email to the admin when an order is successfully placed."""
+    order_ref = str(order.id)[:8].upper()
+    subject = f'New Order Placed - #{order_ref}'
+    
+    from django.urls import reverse
+    try:
+        admin_path = reverse('admin:orders_order_change', args=[order.id])
+    except Exception:
+        admin_path = f"/admin/orders/order/{order.id}/change/"
+        
+    backend_url = getattr(settings, 'BACKEND_URL', 'http://localhost:8000')
+    admin_link = f"{backend_url.rstrip('/')}{admin_path}"
+    
+    payment_type = "Cash on Delivery (COD)" if order.shipping_charge > 0 else "Online Payment"
+    
+    items_html = ''
+    for item in order.items.select_related('variant__product').all():
+        product_name = item.variant.product.name if item.variant else 'Deleted Product'
+        metal_type = item.variant.metal_type if item.variant else ''
+        size = item.variant.size if item.variant and item.variant.size else ''
+        detail_parts = [p for p in [metal_type, ('Size ' + size) if size else ''] if p]
+        detail = ' | '.join(detail_parts)
+        items_html += f'<li>{product_name} {("("+detail+")") if detail else ""} x {item.quantity} (INR {item.line_total})</li>'
+        
+    html_body = f"""
+    <h2>New Order Placed</h2>
+    <p><strong>Order ID:</strong> {order.id}</p>
+    <p><strong>Customer:</strong> {user.name} ({user.email})</p>
+    <p><strong>Payment Type:</strong> {payment_type}</p>
+    <p><strong>Payment Status:</strong> {order.get_status_display()}</p>
+    <p><strong>Total Amount:</strong> INR {order.total_amount}</p>
+    <h3>Items Ordered:</h3>
+    <ul>{items_html}</ul>
+    <p><a href="{admin_link}">View Order in Admin Panel</a></p>
+    """
+    
+    api_key = getattr(settings, 'RESEND_API_KEY', None)
+    if not api_key and hasattr(settings, 'ANYMAIL'):
+        api_key = settings.ANYMAIL.get('RESEND_API_KEY', '')
+    if not api_key:
+        return False
+
+    import resend
+    resend.api_key = api_key
+
+    try:
+        params = {
+            'from': getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@xiphora.tech'),
+            'to': ['tvisaasupport@gmail.com'],
+            'subject': subject,
+            'html': html_body,
+        }
+        resend.Emails.send(params)
+        return True
+    except Exception as e:
+        import logging
+        logger = logging.getLogger('apps.notifications')
+        logger.error(f'Admin order email failed: {e}')
+        return False
