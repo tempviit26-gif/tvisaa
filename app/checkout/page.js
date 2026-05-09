@@ -19,6 +19,7 @@ export default function CheckoutPage() {
         full_name: '', street: '', city: '', state: '', pincode: '',
     });
     const [processing, setProcessing] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState('razorpay');
 
     const { data: addresses, refetch: refetchAddresses } = useQuery({
         queryKey: QUERY_KEYS.addresses,
@@ -66,6 +67,8 @@ export default function CheckoutPage() {
 
     const items = cart?.items || [];
     const subtotal = cart?.subtotal || 0;
+    const shipping = paymentMethod === 'COD' ? 99 : 0;
+    const total = subtotal + shipping;
 
     const handleCheckout = async () => {
         if (!selectedAddress) {
@@ -79,8 +82,14 @@ export default function CheckoutPage() {
 
         setProcessing(true);
         try {
-            const res = await ordersAPI.createOrder({ address_id: selectedAddress });
+            const res = await ordersAPI.createOrder({ address_id: selectedAddress, payment_method: paymentMethod });
             const orderData = res.data.data;
+
+            if (paymentMethod === 'COD') {
+                toast.success('Order placed successfully!');
+                router.push(`/account/orders/${orderData.order_id}`);
+                return;
+            }
 
             await openRazorpayCheckout({
                 orderId: orderData.order_id,
@@ -223,12 +232,40 @@ export default function CheckoutPage() {
                             </div>
                             <div className="flex justify-between text-sm">
                                 <span className="text-mid">Shipping</span>
-                                <span className="text-green-600 font-medium">FREE</span>
+                                <span className={paymentMethod === 'COD' ? "text-noir" : "text-green-600 font-medium"}>
+                                    {paymentMethod === 'COD' ? '₹99' : 'FREE'}
+                                </span>
                             </div>
                             <div className="flex justify-between text-base font-medium pt-2 border-t border-blush">
                                 <span className="text-noir">Total</span>
-                                <span className="text-noir">₹{Number(subtotal).toLocaleString('en-IN')}</span>
+                                <span className="text-noir">₹{Number(total).toLocaleString('en-IN')}</span>
                             </div>
+                        </div>
+
+                        <div className="mt-6 border border-blush p-4 space-y-3 bg-petal/30">
+                            <h3 className="text-sm font-medium text-noir mb-2">Payment Method</h3>
+                            <label className="flex items-center gap-3 cursor-pointer">
+                                <input
+                                    type="radio"
+                                    name="payment_method"
+                                    value="razorpay"
+                                    checked={paymentMethod === 'razorpay'}
+                                    onChange={() => setPaymentMethod('razorpay')}
+                                    className="text-deep-rose focus:ring-deep-rose"
+                                />
+                                <span className="text-sm text-noir">Online Payment</span>
+                            </label>
+                            <label className="flex items-center gap-3 cursor-pointer">
+                                <input
+                                    type="radio"
+                                    name="payment_method"
+                                    value="COD"
+                                    checked={paymentMethod === 'COD'}
+                                    onChange={() => setPaymentMethod('COD')}
+                                    className="text-deep-rose focus:ring-deep-rose"
+                                />
+                                <span className="text-sm text-noir">Cash on Delivery (Extra ₹99)</span>
+                            </label>
                         </div>
 
                         <button
@@ -236,12 +273,14 @@ export default function CheckoutPage() {
                             disabled={processing || items.length === 0}
                             className="w-full mt-6 bg-deep-rose text-white py-4 text-sm font-jost font-medium tracking-wider uppercase hover:bg-deep-rose/90 transition-colors disabled:opacity-50"
                         >
-                            {processing ? 'Processing...' : 'Pay with Razorpay'}
+                            {processing ? 'Processing...' : (paymentMethod === 'COD' ? 'Place Order with COD' : 'Pay with Razorpay')}
                         </button>
 
-                        <p className="text-xs text-mid text-center mt-3 font-light">
-                            🔒 Secured by Razorpay · 256-bit SSL encryption
-                        </p>
+                        {paymentMethod === 'razorpay' && (
+                            <p className="text-xs text-mid text-center mt-3 font-light">
+                                🔒 Secured by Razorpay · 256-bit SSL encryption
+                            </p>
+                        )}
                     </div>
                 </div>
             </div>
