@@ -43,7 +43,7 @@ export default function RootLayout({ children }) {
                 <Providers>
                     {/* <AnnouncementBar /> */}
                     <Navbar />
-                    <main className="min-h-screen">{children}</main>
+                    <main className="min-h-screen pt-16 lg:pt-24">{children}</main>
                     <Footer />
                     <FloatingWhatsApp />
                     <Toaster
