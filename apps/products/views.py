@@ -284,7 +284,7 @@ class HomepageDataView(APIView):
     """
     permission_classes = [AllowAny]
 
-    def _get_products(self, filter_kwargs, limit=5):
+    def _get_products(self, filter_kwargs, limit=8):
         qs = Product.objects.filter(
             is_active=True, **filter_kwargs
         ).select_related('category', 'subcategory').order_by('-updated_at', '-created_at')[:limit]
