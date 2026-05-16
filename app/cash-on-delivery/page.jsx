@@ -55,7 +55,14 @@ export default function CashOnDeliveryPage() {
               For any queries, please reach out to us via{" "}
           <a href={href} target="_blank" rel="noopener noreferrer" className="text-gray-600 hover:text-black underline underline-offset-4">
             WhatsApp
-          </a>{" "} or email at: [Your Email Address]
+          </a>{" "}
+                            or email at:{" "}
+                            <a
+                                href="mailto:tvisaasupport@gmail.com"
+                                className="text-gray-600 hover:text-black underline underline-offset-4"
+                            >
+                                tvisaasupport@gmail.com
+                            </a>
               </>
             )]
           }

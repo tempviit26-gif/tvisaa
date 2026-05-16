@@ -1,18 +1,13 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { FiArrowRight } from 'react-icons/fi';
 import HeroSliderClient from '@/components/home/HeroSliderClient';
 import HappyCustomersClient from '@/components/home/HappyCustomersClient';
 import ProductCard from '@/components/product/ProductCard';
 import PromoBanner from '@/components/home/PromoBanner';
 
-// Primary strategy: on-demand tag revalidation from backend.
-// Safety fallback: auto-refresh every 60s if webhook revalidation fails.
 export const revalidate = 60;
 
-/**
- * Single aggregated fetch for all homepage data.
- * Replaces 5 separate API round-trips with 1.
- */
 async function getHomepageData() {
     try {
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/products/homepage/all/`, {
@@ -34,8 +29,6 @@ export default async function HomePage() {
     const quickPicks    = homepageData?.quick_picks    ?? [];
     const newArrivals   = homepageData?.new_arrivals   ?? [];
     const instaPosts    = homepageData?.instagram_posts ?? [];
-
-
 
     const features = [
         {
@@ -61,115 +54,105 @@ export default async function HomePage() {
     ];
 
     return (
-        <div className="bg-white">
+        <div className="bg-[#F9F6F0]">
             {/* 1. Hero */}
             <HeroSliderClient slides={heroSlides} />
 
-            {/* 2. Top Picks */}
-            <section className="py-20 lg:py-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between items-end mb-10">
-                    <div>
-                        <h2 className="font-cormorant text-3xl md:text-5xl text-noir mb-3">Top Picks</h2>
-                        <p className="text-mid font-light font-jost text-sm md:text-base">Our best-selling masterpieces, curated just for you.</p>
-                    </div>
-                    <Link href="/products?filter=bestseller" className="hidden sm:flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-noir hover:text-deep-rose transition-colors">
-                        View All <FiArrowRight />
-                    </Link>
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-6 lg:gap-8">
-                    {bestSellers.length > 0 ? bestSellers.map((product) => (
-                        <div key={product.id} className="w-full">
-                            <ProductCard product={product} />
-                        </div>
-                    )) : (
-                        <div className="col-span-full py-12 text-center text-mid font-light">More products arriving soon...</div>
-                    )}
-                </div>
-
-                <div className="mt-8 text-center sm:hidden">
-                    <Link href="/products?filter=bestseller" className="inline-flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-noir border-b border-noir pb-1 hover:text-deep-rose hover:border-deep-rose transition-colors">
-                        View All <FiArrowRight />
-                    </Link>
-                </div>
-            </section>
-
-            {/* Quick Picks */}
-            <section className="pb-20 lg:pb-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between items-end mb-10">
-                    <div>
-                        <h2 className="font-cormorant text-3xl md:text-5xl text-noir mb-3">Explore</h2>
-                        <p className="text-mid font-light font-jost text-sm md:text-base">Handpicked favorites selected by our experts.</p>
-                    </div>
-                    <Link href="/products?filter=quick_pick" className="hidden sm:flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-noir hover:text-deep-rose transition-colors">
-                        View All <FiArrowRight />
-                    </Link>
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-6 lg:gap-8">
-                    {quickPicks.length > 0 ? quickPicks.map((product) => (
-                        <div key={product.id} className="w-full">
-                            <ProductCard product={product} />
-                        </div>
-                    )) : (
-                        <div className="col-span-full py-12 text-center text-mid font-light">More quick picks arriving soon...</div>
-                    )}
-                </div>
-
-                <div className="mt-8 text-center sm:hidden">
-                    <Link href="/products?filter=quick_pick" className="inline-flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-noir border-b border-noir pb-1 hover:text-deep-rose hover:border-deep-rose transition-colors">
-                        View All <FiArrowRight />
-                    </Link>
-                </div>
-            </section>
-
-            {/* Promotional Banner */}
+            {/* 2. Marquee / Promo Banner */}
             <PromoBanner />
 
-            {/* 3. New Arrivals */}
-            <section className="pb-20 lg:pb-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between items-end mb-10">
-                    <div>
-                        <h2 className="font-cormorant text-3xl md:text-5xl text-noir mb-3">New Arrivals</h2>
-                        <p className="text-mid font-light font-jost text-sm md:text-base">Discover our latest handcrafted masterpieces.</p>
-                    </div>
-                    <Link href="/products?filter=new_arrival" className="hidden sm:flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-noir hover:text-deep-rose transition-colors">
-                        View All <FiArrowRight />
-                    </Link>
+            
+
+            {/* 3. Top Picks (Best Sellers) */}
+            <section className="py-20 lg:py-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 bg-[#F9F6F0]">
+                <div className="text-center mb-16">
+                    <h2 className="font-cormorant text-4xl md:text-5xl text-[#31271D] mb-4 max-w-2xl mx-auto leading-tight">
+                        Sparkle in Every Moment: Shop Our Best-Selling Jewelry Today
+                    </h2>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-6 lg:gap-8">
-                    {newArrivals.length > 0 ? newArrivals.map((product) => (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-12">
+                    {bestSellers.length > 0 ? bestSellers.slice(0, 8).map((product) => (
                         <div key={product.id} className="w-full">
                             <ProductCard product={product} />
                         </div>
                     )) : (
-                        <div className="col-span-full py-12 text-center text-mid font-light">More fresh designs arriving soon...</div>
+                        <div className="col-span-full py-12 text-center text-[#8C7C66] font-jost">More products arriving soon...</div>
                     )}
                 </div>
 
-                <div className="mt-8 text-center sm:hidden">
-                    <Link href="/products?filter=new_arrival" className="inline-flex items-center gap-2 text-sm font-medium uppercase tracking-wider text-noir border-b border-noir pb-1 hover:text-deep-rose hover:border-deep-rose transition-colors">
-                        View All <FiArrowRight />
+                <div className="mt-16 text-center">
+                    <Link href="/products?filter=bestseller" className="inline-flex items-center justify-center gap-2 text-sm font-jost uppercase tracking-widest text-[#31271D] border border-[#31271D] px-8 py-3 hover:bg-[#31271D] hover:text-[#F9F6F0] transition-colors duration-300">
+                        View Best Sellers <FiArrowRight />
+                    </Link>
+                </div>
+            </section>
+            
+            {/* 2.5 Promotional Image Block */}
+            <section className="w-full relative h-[300px] md:h-[450px] lg:h-[600px] overflow-hidden pb-10">
+    <Image 
+        src="/images/promobanner.jpeg" 
+        alt="Promotional Banner" 
+        fill 
+        className="object-cover object-center" 
+    />
+</section>
+
+            {/* 4. Quick Picks (Explore) */}
+            <section className="pb-20 pt-12 lg:pb-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 bg-[#F9F6F0]">
+                <div className="text-center mb-16">
+                    <h2 className="font-cormorant text-4xl md:text-5xl text-[#31271D] mb-4 max-w-2xl mx-auto leading-tight">
+                        Curated Elegance: Explore Our Quick Picks
+                    </h2>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-12">
+                    {quickPicks.length > 0 ? quickPicks.slice(0, 8).map((product) => (
+                        <div key={product.id} className="w-full">
+                            <ProductCard product={product} />
+                        </div>
+                    )) : (
+                        <div className="col-span-full py-12 text-center text-[#8C7C66] font-jost">More quick picks arriving soon...</div>
+                    )}
+                </div>
+            </section>
+
+            {/* 5. New Arrivals */}
+            <section className="pb-20 lg:pb-32 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 bg-[#F9F6F0]">
+                <div className="text-center mb-16">
+                    <h2 className="font-cormorant text-4xl md:text-5xl text-[#31271D] mb-4 max-w-2xl mx-auto leading-tight">
+                        Fresh Designs: Discover Our New Arrivals
+                    </h2>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-12">
+                    {newArrivals.length > 0 ? newArrivals.slice(0, 8).map((product) => (
+                        <div key={product.id} className="w-full">
+                            <ProductCard product={product} />
+                        </div>
+                    )) : (
+                        <div className="col-span-full py-12 text-center text-[#8C7C66] font-jost">More fresh designs arriving soon...</div>
+                    )}
+                </div>
+
+                <div className="mt-16 text-center">
+                    <Link href="/products?filter=new_arrival" className="inline-flex items-center justify-center gap-2 text-sm font-jost uppercase tracking-widest text-[#31271D] border border-[#31271D] px-8 py-3 hover:bg-[#31271D] hover:text-[#F9F6F0] transition-colors duration-300">
+                        View All Collections <FiArrowRight />
                     </Link>
                 </div>
             </section>
 
-            {/* 4. Why Choose Tvisaa */}
-            <section className="py-20 bg-petal">
+            {/* 6. Why Choose Tvisaa (Updated to match aesthetic) */}
+            <section className="py-24 bg-[#EAE4D9]">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="text-center mb-16">
-                        <h2 className="font-cormorant text-3xl md:text-5xl text-noir">Why Choose Tvisaa</h2>
-                    </div>
-
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 text-center">
                         {features.map((feature, i) => (
                             <div key={i} className="flex flex-col items-center group">
-                                <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center text-deep-rose mb-6 group-hover:scale-110 transition-transform duration-500 shadow-sm">
+                                <div className="text-[#31271D] mb-6 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all duration-500">
                                     {feature.svg}
                                 </div>
-                                <h3 className="font-cormorant text-xl text-noir mb-3 font-medium">{feature.title}</h3>
-                                <p className="font-jost text-sm text-mid font-light leading-relaxed max-w-[250px]">
+                                <h3 className="font-cormorant text-2xl text-[#31271D] mb-3">{feature.title}</h3>
+                                <p className="font-jost text-sm text-[#8C7C66] leading-relaxed max-w-[250px]">
                                     {feature.desc}
                                 </p>
                             </div>
@@ -178,7 +161,7 @@ export default async function HomePage() {
                 </div>
             </section>
 
-            {/* 5. Happy Customers */}
+            {/* 7. Happy Customers & Trust Strip */}
             <HappyCustomersClient posts={instaPosts} />
         </div>
     );

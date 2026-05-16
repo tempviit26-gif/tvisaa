@@ -3,8 +3,8 @@ import InfoPage from "@/components/footer/InfoPage";
 
 export default function ReturnAndExchange() {
     const phoneNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
-  const message = encodeURIComponent('Hi Tvisaa!');
-  const href = `https://wa.me/${phoneNumber}?text=${message}`;
+    const message = encodeURIComponent('Hi Tvisaa!');
+    const href = `https://wa.me/${phoneNumber}?text=${message}`;
     const Pages = [
         {
             eyebrow: "Customer Care",
@@ -30,7 +30,7 @@ export default function ReturnAndExchange() {
                         "A complete unboxing video is required (from sealed package to clearly showing the issue)"
                     ],
                 },
-                {list:["This helps us ensure a fair and transparent resolution process."]},
+                { list: ["This helps us ensure a fair and transparent resolution process."] },
                 {
                     heading: "Exchange Conditions",
                     list: [
@@ -53,12 +53,25 @@ export default function ReturnAndExchange() {
                 },
                 {
                     heading: "Contact Us",
-                    list: [(<>
-                        For any queries or to request an exchange, please reach out via{" "}
-                        <a href={href} target="_blank" rel="noopener noreferrer" className="text-gray-600 hover:text-black underline underline-offset-4">
-                            WhatsApp
-                        </a>{" "} or email at: [Your Email Address]
-                    </>
+                    list: [(
+                        <>
+                            For any queries or to request an exchange, please reach out via{" "}
+                            <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-gray-600 hover:text-black underline underline-offset-4"
+                            >
+                                WhatsApp
+                            </a>{" "}
+                            or email at:{" "}
+                            <a
+                                href="mailto:tvisaasupport@gmail.com"
+                                className="text-gray-600 hover:text-black underline underline-offset-4"
+                            >
+                                tvisaasupport@gmail.com
+                            </a>
+                        </>
                     )],
                 },
             ]

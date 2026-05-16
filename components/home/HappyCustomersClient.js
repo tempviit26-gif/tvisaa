@@ -59,6 +59,7 @@ const trustFeatures = [
 ];
 
 export default function HappyCustomersClient({ posts }) {
+    const [testimonialIndex, setTestimonialIndex] = useState(0);
     const hasPosts = posts && posts.length > 0;
 
     let displayPosts = [];
@@ -69,6 +70,14 @@ export default function HappyCustomersClient({ posts }) {
         }
         displayPosts = displayPosts.slice(0, 10);
     }
+
+    const nextTestimonial = () => {
+        setTestimonialIndex((prev) => (prev + 1) % testimonials.length);
+    };
+
+    const prevTestimonial = () => {
+        setTestimonialIndex((prev) => (prev - 1 + testimonials.length) % testimonials.length);
+    };
 
     return (
         <>
@@ -83,12 +92,14 @@ export default function HappyCustomersClient({ posts }) {
                         {/* Navigation arrows */}
                         <div className="flex items-center gap-2">
                             <button
+                                onClick={prevTestimonial}
                                 className="w-8 h-8 border border-[#5A4C40] flex items-center justify-center text-[#A89880] hover:bg-[#D6C5B0] hover:text-[#1E1008] hover:border-[#D6C5B0] transition-all duration-200"
                                 aria-label="Previous testimonial"
                             >
                                 <FiChevronLeft size={16} />
                             </button>
                             <button
+                                onClick={nextTestimonial}
                                 className="w-8 h-8 border border-[#5A4C40] flex items-center justify-center text-[#A89880] hover:bg-[#D6C5B0] hover:text-[#1E1008] hover:border-[#D6C5B0] transition-all duration-200"
                                 aria-label="Next testimonial"
                             >
@@ -98,10 +109,9 @@ export default function HappyCustomersClient({ posts }) {
                     </div>
 
                     {/* Content row: portrait + 2 testimonials */}
-                    <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr_1fr] gap-8 lg:gap-12 items-stretch">
+                    <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr_1fr] gap-8 lg:gap-12 items-stretch overflow-hidden">
                         {/* Portrait image */}
                         <div className="relative hidden lg:block rounded-sm overflow-hidden bg-[#2C1A0E] min-h-[360px] w-full">
-                            {/* We can use a placeholder since we don't have the real model image */}
                             <div className="absolute inset-0 flex items-center justify-center">
                                 <svg viewBox="0 0 120 180" className="w-24 h-36 text-[#5A4C40]" fill="currentColor">
                                     <ellipse cx="60" cy="55" rx="32" ry="35" />
@@ -111,10 +121,14 @@ export default function HappyCustomersClient({ posts }) {
                         </div>
 
                         {/* Left testimonial */}
-                        <TestimonialCard testimonial={testimonials[0]} />
+                        <div className="animate-fade-in" key={`test1-${testimonialIndex}`}>
+                            <TestimonialCard testimonial={testimonials[testimonialIndex]} />
+                        </div>
 
                         {/* Right testimonial */}
-                        <TestimonialCard testimonial={testimonials[1]} />
+                        <div className="animate-fade-in" key={`test2-${testimonialIndex}`}>
+                            <TestimonialCard testimonial={testimonials[(testimonialIndex + 1) % testimonials.length]} />
+                        </div>
                     </div>
                 </div>
             </section>

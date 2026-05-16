@@ -24,12 +24,11 @@ export default function Navbar() {
             const res = await cartAPI.getCart();
             return res.data.data;
         },
-        staleTime: 0, // Always fetch fresh to check stock availability
-        refetchOnWindowFocus: true, // Refetch when user switches tabs back
+        staleTime: 0,
+        refetchOnWindowFocus: true,
         retry: false,
     });
 
-    // Dynamically fetch categories from the backend
     const { data: categoriesData } = useQuery({
         queryKey: QUERY_KEYS.categories,
         queryFn: async () => {
@@ -41,7 +40,6 @@ export default function Navbar() {
 
     const cartCount = cartData?.total_items || 0;
 
-    // Build nav links dynamically from the backend categories
     const categories = categoriesData?.results || categoriesData || [];
     const categoryLinks = categories.slice(0, 4).map((cat) => ({
         label: cat.name,
@@ -63,50 +61,53 @@ export default function Navbar() {
 
     return (
         <>
-            <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-blush/50">
+            <header className="fixed top-0 w-full z-50 bg-[#F9F6F0]/80 backdrop-blur-xl border-b border-[#31271D]/5 transition-all duration-300">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="flex items-center justify-between h-16 lg:h-20">
+                    <div className="flex items-center justify-between h-16 lg:h-24">
                         {/* Mobile menu button */}
                         <button
                             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                            className="lg:hidden p-2 text-noir hover:text-deep-rose transition-colors"
+                            className="lg:hidden p-2 text-[#31271D] hover:text-[#A9957F] transition-colors"
                             aria-label="Menu"
                         >
                             {mobileMenuOpen ? <FiX size={22} /> : <FiMenu size={22} />}
                         </button>
 
                         {/* Logo */}
-                        <Link href="/" className="flex-shrink-0">
+                        <Link href="/" className="flex-shrink-0 flex items-center">
                             <Image
                                 src="/images/logo.png"
-                                alt="Lumière Jewels"
-                                width={160}
-                                height={40}
-                                className="h-10 w-auto"
+                                alt="Tvisaa"
+                                width={200}
+                                height={60}
+                                className="h-12 lg:h-16 w-auto object-contain brightness-0"
                                 priority={true}
                             />
                         </Link>
 
                         {/* Desktop nav */}
-                        <nav className="hidden lg:flex items-center space-x-8">
-                            <Link href={'/'}>Home</Link>
+                        <nav className="hidden lg:flex items-center space-x-10">
+                            <Link href={'/'} className="text-sm font-jost font-medium uppercase tracking-widest text-[#31271D] hover:text-[#A9957F] transition-colors relative group">
+                                Home
+                                <span className="absolute -bottom-2 left-0 w-0 h-[2px] bg-[#A9957F] transition-all duration-300 group-hover:w-full" />
+                            </Link>
                             {navLinks.map((link) => (
                                 <Link
                                     key={link.href}
                                     href={link.href}
-                                    className="text-sm font-jost font-light tracking-wide text-noir hover:text-deep-rose transition-colors relative group"
+                                    className="text-sm font-jost font-medium uppercase tracking-widest text-[#31271D] hover:text-[#A9957F] transition-colors relative group"
                                 >
                                     {link.label}
-                                    <span className="absolute -bottom-1 left-0 w-0 h-px bg-deep-rose transition-all duration-300 group-hover:w-full" />
+                                    <span className="absolute -bottom-2 left-0 w-0 h-[2px] bg-[#A9957F] transition-all duration-300 group-hover:w-full" />
                                 </Link>
                             ))}
                         </nav>
 
                         {/* Icons */}
-                        <div className="flex items-center space-x-4">
+                        <div className="flex items-center space-x-5">
                             <button
                                 onClick={() => setSearchOpen(!searchOpen)}
-                                className="p-2 text-noir hover:text-deep-rose transition-colors"
+                                className="text-[#31271D] hover:text-[#A9957F] transition-colors"
                                 aria-label="Search"
                             >
                                 <FiSearch size={20} />
@@ -114,7 +115,7 @@ export default function Navbar() {
 
                             <Link
                                 href="/wishlist"
-                                className="p-2 text-noir hover:text-deep-rose transition-colors hidden sm:block"
+                                className="text-[#31271D] hover:text-[#A9957F] transition-colors hidden sm:block"
                                 aria-label="Wishlist"
                             >
                                 <FiHeart size={20} />
@@ -122,12 +123,12 @@ export default function Navbar() {
 
                             <button
                                 onClick={toggleCart}
-                                className="p-2 text-noir hover:text-deep-rose transition-colors relative"
+                                className="text-[#31271D] hover:text-[#A9957F] transition-colors relative"
                                 aria-label="Cart"
                             >
                                 <FiShoppingBag size={20} />
                                 {cartCount > 0 && (
-                                    <span className="absolute -top-1 -right-1 bg-deep-rose text-white text-[10px] font-medium rounded-full w-5 h-5 flex items-center justify-center">
+                                    <span className="absolute -top-1.5 -right-2 bg-[#A9957F] text-white text-[10px] font-medium rounded-full w-[18px] h-[18px] flex items-center justify-center">
                                         {cartCount}
                                     </span>
                                 )}
@@ -135,23 +136,23 @@ export default function Navbar() {
 
                             {session ? (
                                 <div className="relative group">
-                                    <Link href="/account" className="p-2 text-noir hover:text-deep-rose transition-colors">
+                                    <Link href="/account" className="text-[#31271D] hover:text-[#A9957F] transition-colors">
                                         <FiUser size={20} />
                                     </Link>
-                                    <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-blush rounded shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                                        <div className="p-3 border-b border-blush">
-                                            <p className="text-sm font-medium text-noir truncate">{session.user.name}</p>
-                                            <p className="text-xs text-mid truncate">{session.user.email}</p>
+                                    <div className="absolute right-0 top-full mt-4 w-48 bg-[#F9F6F0] border border-[#31271D]/10 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 z-50">
+                                        <div className="p-4 border-b border-[#31271D]/10">
+                                            <p className="text-sm font-medium font-jost text-[#31271D] truncate">{session.user.name}</p>
+                                            <p className="text-xs text-[#8C7C66] font-jost truncate">{session.user.email}</p>
                                         </div>
-                                        <Link href="/account" className="block px-3 py-2 text-sm text-noir hover:bg-petal transition-colors">
+                                        <Link href="/account" className="block px-4 py-3 text-sm font-jost text-[#31271D] hover:bg-[#EAE4D9] transition-colors">
                                             My Account
                                         </Link>
-                                        <Link href="/account/orders" className="block px-3 py-2 text-sm text-noir hover:bg-petal transition-colors">
+                                        <Link href="/account/orders" className="block px-4 py-3 text-sm font-jost text-[#31271D] hover:bg-[#EAE4D9] transition-colors">
                                             My Orders
                                         </Link>
                                         <button
                                             onClick={() => signOut({ callbackUrl: '/' })}
-                                            className="w-full text-left px-3 py-2 text-sm text-deep-rose hover:bg-petal transition-colors"
+                                            className="w-full text-left px-4 py-3 text-sm font-jost text-[#31271D] hover:bg-[#EAE4D9] transition-colors"
                                         >
                                             Sign Out
                                         </button>
@@ -160,9 +161,9 @@ export default function Navbar() {
                             ) : (
                                 <Link
                                     href="/auth/login"
-                                    className="hidden sm:inline-flex items-center text-sm font-jost text-noir hover:text-deep-rose transition-colors"
+                                    className="hidden sm:inline-flex items-center text-[13px] font-jost font-medium tracking-widest uppercase text-[#31271D] hover:text-[#A9957F] transition-colors"
                                 >
-                                    Sign In
+                                    Log In
                                 </Link>
                             )}
                         </div>
@@ -171,24 +172,24 @@ export default function Navbar() {
 
                 {/* Search bar */}
                 {searchOpen && (
-                    <div className="border-t border-blush/50 bg-white animate-fade-in">
-                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-                            <form onSubmit={handleSearch} className="flex items-center gap-3">
-                                <FiSearch className="text-mid" size={20} />
+                    <div className="border-t border-[#31271D]/10 bg-[#F9F6F0] animate-fade-in shadow-inner">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+                            <form onSubmit={handleSearch} className="flex items-center gap-4">
+                                <FiSearch className="text-[#8C7C66]" size={22} />
                                 <input
                                     type="text"
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder="Search for rings, necklaces, earrings..."
-                                    className="flex-1 bg-transparent text-noir placeholder:text-mid/50 outline-none font-jost font-light"
+                                    placeholder="Search collections..."
+                                    className="flex-1 bg-transparent text-[#31271D] placeholder:text-[#8C7C66] outline-none font-jost text-lg"
                                     autoFocus
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setSearchOpen(false)}
-                                    className="text-mid hover:text-noir transition-colors"
+                                    className="text-[#8C7C66] hover:text-[#31271D] transition-colors"
                                 >
-                                    <FiX size={20} />
+                                    <FiX size={24} />
                                 </button>
                             </form>
                         </div>
@@ -197,14 +198,14 @@ export default function Navbar() {
 
                 {/* Mobile menu */}
                 {mobileMenuOpen && (
-                    <div className="lg:hidden border-t border-blush/50 bg-white animate-fade-in">
-                        <nav className="px-4 py-4 space-y-1">
+                    <div className="lg:hidden border-t border-[#31271D]/10 bg-[#F9F6F0] animate-fade-in shadow-lg absolute w-full left-0">
+                        <nav className="px-6 py-6 space-y-2">
                             {navLinks.map((link) => (
                                 <Link
                                     key={link.href}
                                     href={link.href}
                                     onClick={() => setMobileMenuOpen(false)}
-                                    className="block py-3 text-sm font-jost text-noir hover:text-deep-rose transition-colors border-b border-blush/30"
+                                    className="block py-3 text-sm font-jost font-medium tracking-widest uppercase text-[#31271D] hover:text-[#A9957F] transition-colors border-b border-[#31271D]/10"
                                 >
                                     {link.label}
                                 </Link>
@@ -213,9 +214,9 @@ export default function Navbar() {
                                 <Link
                                     href="/auth/login"
                                     onClick={() => setMobileMenuOpen(false)}
-                                    className="block py-3 text-sm font-jost text-deep-rose font-medium"
+                                    className="block py-4 text-sm font-jost font-medium tracking-widest uppercase text-[#A9957F]"
                                 >
-                                    Sign In
+                                    Log In
                                 </Link>
                             )}
                         </nav>
@@ -223,7 +224,6 @@ export default function Navbar() {
                 )}
             </header>
 
-            {/* Cart Drawer */}
             <CartDrawer isOpen={isCartOpen} />
         </>
     );

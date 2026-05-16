@@ -1,33 +1,35 @@
-import Image from 'next/image';
-import Link from 'next/link';
+import React from 'react';
 
 export default function PromoBanner() {
-    return (
-        <section className="relative w-full h-[60vh] md:h-[70vh] overflow-hidden my-10 lg:my-20">
-            <Image
-                src="/promo_banner.png"
-                alt="New Season, New Gold Promotional Banner"
-                fill
-                className="object-cover object-center"
-                sizes="100vw"
-            />
-            {/* Gradient Overlay for Text Readability */}
-            <div className="absolute inset-0 bg-gradient-to-r from-noir/80 via-noir/40 to-transparent" />
+    const brands = ["CARTIER", "GRAFF", "QUINCE", "TIFFANY & CO.", "BVLGARI", "CHOPARD"];
+    
+    // Create a long enough list to allow seamless infinite scrolling
+    const marqueeItems = [...brands, ...brands, ...brands, ...brands];
 
-            <div className="absolute inset-0 flex flex-col justify-center px-8 md:px-16 lg:px-24">
-                <p className="text-gold tracking-[0.3em] uppercase text-sm font-light font-jost mb-4">
-                    Exclusive Collection
-                </p>
-                <h2 className="font-cormorant text-4xl md:text-6xl text-white mb-6">
-                    New Season.<br />New Gold.
-                </h2>
-                <Link
-                    href="/products"
-                    className="inline-block border border-white text-white w-fit px-8 py-3 text-sm font-medium tracking-widest uppercase hover:bg-white hover:text-noir transition-colors duration-300"
-                >
-                    Discover the Collection
-                </Link>
+    return (
+        <div className="bg-[#A9957F] text-[#F9F6F0] py-6 sm:py-8 border-t border-b border-white/10 overflow-hidden relative">
+            <style dangerouslySetInnerHTML={{
+                __html: `
+                @keyframes banner-scroll {
+                    0% { transform: translateX(0); }
+                    100% { transform: translateX(-50%); }
+                }
+                .animate-banner-scroll {
+                    animation: banner-scroll 40s linear infinite;
+                    width: max-content;
+                }
+            `}} />
+            
+            <div className="flex items-center animate-banner-scroll">
+                {marqueeItems.map((brand, i) => (
+                    <div key={i} className="flex items-center">
+                        <span className="font-cormorant text-2xl sm:text-3xl lg:text-4xl px-8 lg:px-12 uppercase tracking-widest whitespace-nowrap">
+                            {brand}
+                        </span>
+                        <span className="text-[#F9F6F0]/30 mx-4">•</span>
+                    </div>
+                ))}
             </div>
-        </section>
+        </div>
     );
 }

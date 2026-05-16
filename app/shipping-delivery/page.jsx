@@ -2,6 +2,9 @@
 import InfoPage from "@/components/footer/InfoPage";
 
 export default function ShippingDeliveryPage() {
+  const phoneNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
+  const message = encodeURIComponent('Hi Tvisaa!');
+  const href = `https://wa.me/${phoneNumber}?text=${message}`;
   const Pages = [
     {
       eyebrow: "Customer Care",
@@ -57,11 +60,28 @@ export default function ShippingDeliveryPage() {
           ],
         },
         {
-          heading: "Contact Us",
-          paragraphs: [
-            "For any shipping-related queries, please contact us via WhatsApp or email at: [Your Email Address]",
-          ],
-        },
+    heading: "Contact Us",
+    list: [(
+        <>
+            For any queries or to request an exchange, please reach out via{" "}
+            <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-gray-600 hover:text-black underline underline-offset-4"
+            >
+                WhatsApp
+            </a>{" "}
+            or email at:{" "}
+            <a
+                href="mailto:tvisaasupport@gmail.com"
+                className="text-gray-600 hover:text-black underline underline-offset-4"
+            >
+                tvisaasupport@gmail.com
+            </a>
+        </>
+    )],
+},
       ],
     },
   ];
