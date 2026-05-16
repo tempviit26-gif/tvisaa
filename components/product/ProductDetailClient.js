@@ -336,10 +336,6 @@ export default function ProductDetailClient({ product }) {
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        if (!session) {
-                                            toast.error('Please sign in to add to cart');
-                                            return;
-                                        }
                                         if (!selectedVariant) {
                                             toast.error('Please select a variant');
                                             return;
