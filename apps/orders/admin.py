@@ -122,6 +122,10 @@ class OrderAdmin(admin.ModelAdmin):
         ('Order Details', {
             'fields': ('id', 'user', 'address', 'status'),
         }),
+        ('Tracking', {
+            'fields': ('tracking_link',),
+            'description': 'Add the delivery partner tracking URL here when marking the order as Packed and Shipped. This link will be visible to the customer.',
+        }),
         ('Financials', {
             'fields': (
                 'subtotal_amount', 'discount_amount',

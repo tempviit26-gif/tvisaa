@@ -68,7 +68,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'status', 'subtotal_amount', 'shipping_charge',
             'discount_amount', 'total_amount', 'razorpay_order_id',
-            'razorpay_payment_id', 'items', 'status_history',
+            'razorpay_payment_id', 'tracking_link', 'items', 'status_history',
             'address_detail', 'created_at'
         )
 
