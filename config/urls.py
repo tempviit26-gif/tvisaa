@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from .views import health_check
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -12,6 +13,7 @@ urlpatterns = [
     path('api/cart/', include('apps.cart.urls')),
     path('api/wishlist/', include('apps.wishlist.urls')),
     path('api/orders/', include('apps.orders.urls')),
+    path("health/", health_check),
 ]
 
 if settings.DEBUG:
