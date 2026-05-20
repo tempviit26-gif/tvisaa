@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
+import { getImageUrl } from '@/lib/images';
 
 const testimonials = [
     {
@@ -167,7 +168,7 @@ export default function HappyCustomersClient({ posts }) {
                                         className="relative w-[280px] h-[280px] sm:w-[320px] sm:h-[320px] flex-shrink-0 overflow-hidden group cursor-pointer"
                                     >
                                         <Image
-                                            src={post.cloudinary_url}
+                                            src={getImageUrl(post)}
                                             alt="Tvisaa jewellery"
                                             fill
                                             sizes="320px"

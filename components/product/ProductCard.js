@@ -4,9 +4,11 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { FiHeart, FiShoppingBag } from 'react-icons/fi';
 import { motion } from 'framer-motion';
+import { normalizeImageUrl } from '@/lib/images';
 
 export default function ProductCard({ product }) {
     const price = product.base_price;
+    const primaryImage = normalizeImageUrl(product.primary_image || product.image_url || product.cloudinary_url || '');
 
     return (
         <motion.div
@@ -18,9 +20,9 @@ export default function ProductCard({ product }) {
             <Link href={`/products/${product.id}`} className="block">
                 {/* Image Container - Aspect 4/5 for elegant Jewex style */}
                 <div className="relative w-full aspect-[4/5] bg-[#F3EFEA] overflow-hidden mb-4">
-                    {product.primary_image ? (
+                    {primaryImage ? (
                         <Image
-                            src={product.primary_image}
+                            src={primaryImage}
                             alt={product.name}
                             fill
                             className="object-cover object-center transition-transform duration-700 ease-in-out group-hover:scale-105"

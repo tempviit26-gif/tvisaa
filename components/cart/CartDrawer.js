@@ -9,11 +9,13 @@ import { cartAPI, extractErrorMessage } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import Link from 'next/link';
 import Image from 'next/image';
+import { normalizeImageUrl } from '@/lib/images';
 import toast from 'react-hot-toast';
 
 // Extracted Component for individual cart items to manage local state and debouncing
 function CartItemRow({ item, updateMutation, removeMutation }) {
     const [localQuantity, setLocalQuantity] = useState(item.quantity);
+    const primaryImage = normalizeImageUrl(item.primary_image || '');
 
     // Sync local state if the server pushes a new quantity (e.g., from another tab)
     // Only sync if we aren't currently waiting for a mutation to fire
@@ -52,9 +54,9 @@ function CartItemRow({ item, updateMutation, removeMutation }) {
         <div className="flex gap-4 pb-5 border-b border-blush/30">
             {/* Thumbnail */}
             <div className="relative w-24 h-24 bg-petal flex-shrink-0">
-                {item.primary_image ? (
+                {primaryImage ? (
                     <Image
-                        src={item.primary_image}
+                        src={primaryImage}
                         alt={item.product_name}
                         fill
                         className="object-cover"

@@ -9,6 +9,7 @@ import { FiTruck } from 'react-icons/fi';
 import { cartAPI, wishlistAPI, extractErrorMessage } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import { useCart } from '@/providers/CartProvider';
+import { getImageUrl } from '@/lib/images';
 import toast from 'react-hot-toast';
 
 export default function ProductDetailClient({ product }) {
@@ -48,7 +49,7 @@ export default function ProductDetailClient({ product }) {
             variant_id: selectedVariant.id,
             quantity: 1,
             product_name: activeProduct.name,
-            primary_image: activeProduct.images?.[0]?.cloudinary_url || '',
+            primary_image: getImageUrl(activeProduct.images?.[0]),
             variant_detail: { metal_type: selectedVariant?.metal_type, size: selectedVariant?.size },
             price: Number(
                 (!!activeProduct.discounted_price && Number(activeProduct.discounted_price) > 0)
@@ -191,7 +192,7 @@ export default function ProductDetailClient({ product }) {
                             <div className="relative aspect-[4/5]">
                                 {images[activeImage] ? (
                                     <Image
-                                        src={images[activeImage].cloudinary_url}
+                                        src={getImageUrl(images[activeImage])}
                                         alt={activeProduct.name}
                                         fill
                                         priority
@@ -237,7 +238,7 @@ export default function ProductDetailClient({ product }) {
                                                 }`}
                                         >
                                             <Image
-                                                src={img.cloudinary_url}
+                                                src={getImageUrl(img)}
                                                 alt={`${activeProduct.name} thumbnail ${idx + 1}`}
                                                 fill
                                                 className="object-cover"

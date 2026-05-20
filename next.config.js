@@ -1,10 +1,12 @@
 /** @type {import('next').NextConfig} */
+const imageHostname = 'd2se6r6dnwrhhc.cloudfront.net';
+
 const nextConfig = {
   images: {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'res.cloudinary.com',
+        hostname: imageHostname,
         pathname: '/**',
       },
     ],

@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ordersAPI, extractErrorMessage } from '@/lib/api';
 import { QUERY_KEYS } from '@/lib/queryClient';
 import Image from 'next/image';
+import { normalizeImageUrl } from '@/lib/images';
 import { FiShoppingBag, FiCheck, FiTruck, FiPackage } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 
@@ -145,8 +146,8 @@ export default function OrderDetailPage() {
                     {order.items?.map((item) => (
                         <div key={item.id} className="flex gap-4 pb-4 border-b border-blush/30 last:border-0 last:pb-0">
                             <div className="relative w-16 h-16 bg-petal flex-shrink-0">
-                                {item.primary_image ? (
-                                    <Image src={item.primary_image} alt={item.product_name} fill className="object-cover" sizes="64px" />
+                                {normalizeImageUrl(item.primary_image || '') ? (
+                                    <Image src={normalizeImageUrl(item.primary_image || '')} alt={item.product_name} fill className="object-cover" sizes="64px" />
                                 ) : (
                                     <div className="w-full h-full flex items-center justify-center"><FiShoppingBag className="text-blush" /></div>
                                 )}

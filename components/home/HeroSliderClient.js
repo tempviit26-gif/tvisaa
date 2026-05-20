@@ -3,11 +3,12 @@
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { getImageUrl } from '@/lib/images';
 
 export default function HeroSliderClient({ slides }) {
     const [currentIndex, setCurrentIndex] = useState(0);
-    const getDesktopImage = (slide) => slide.cloudinary_url || '';
-    const getMobileImage = (slide) => slide.mobile_cloudinary_url || slide.cloudinary_url || '';
+    const getDesktopImage = (slide) => getImageUrl(slide);
+    const getMobileImage = (slide) => getImageUrl(slide?.mobile_image_url || slide?.mobile_cloudinary_url) || getDesktopImage(slide);
 
     useEffect(() => {
         if (!slides || slides.length <= 1) return;
