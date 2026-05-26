@@ -17,7 +17,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       - name: Azure Login
         uses: azure/login@v2
@@ -32,6 +32,9 @@ jobs:
           appSourcePath: ${{ github.workspace }}
 
           acrName: tvisaabackend
+
+          registryUsername: ${{ secrets.TVISAAFORYOUBACKEND_REGISTRY_USERNAME }}
+          registryPassword: ${{ secrets.TVISAAFORYOUBACKEND_REGISTRY_PASSWORD }}
 
           containerAppName: tvisaa-for-you-backend
           resourceGroup: Tvisaa_for_you
