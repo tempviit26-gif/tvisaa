@@ -23,7 +23,7 @@ REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {}
 import dj_database_url  # noqa: E402
 from decouple import config  # noqa: E402
 
-DATABASE_URL = config('AWS_URL', default='')
+DATABASE_URL = config('RDS_DATABASE_URL', default=config('DATABASE_URL', default=''))
 if DATABASE_URL:
     DATABASES = {
         'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600)

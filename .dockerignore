@@ -24,6 +24,12 @@ Dockerfile
 media/
 staticfiles/
 
+# Database dumps/backups
+*.dump
+*.sql
+*.sqlite3
+db.sqlite3
+
 # IDE
 .vscode/
 .idea/

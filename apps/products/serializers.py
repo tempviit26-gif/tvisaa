@@ -5,7 +5,7 @@ from .models import Category, Subcategory, Product, ProductVariant, ProductImage
 class ProductImageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductImage
-        fields = ('id', 'cloudinary_url', 'is_primary', 'display_order')
+        fields = ('id', 'image_url', 'is_primary', 'display_order')
 
 
 class CoatingTypeSerializer(serializers.ModelSerializer):
@@ -57,7 +57,7 @@ class ProductListSerializer(serializers.ModelSerializer):
             images = obj._prefetched_objects_cache['images']
             primary = next((img for img in images if img.is_primary), None)
             img = primary or (images[0] if images else None)
-            return img.cloudinary_url if img else ''
+            return img.image_url if img else ''
         return ''
 
     def get_min_price(self, obj):
@@ -133,10 +133,10 @@ class CategoryListSerializer(serializers.ModelSerializer):
 class HeroSliderSerializer(serializers.ModelSerializer):
     class Meta:
         model = HeroSlider
-        fields = ('id', 'title', 'subtitle', 'link_url', 'cloudinary_url', 'mobile_cloudinary_url', 'display_order')
+        fields = ('id', 'title', 'subtitle', 'link_url', 'image_url', 'mobile_image_url', 'display_order')
 
 
 class InstagramPostSerializer(serializers.ModelSerializer):
     class Meta:
         model = InstagramPost
-        fields = ('id', 'link_url', 'cloudinary_url', 'display_order')
+        fields = ('id', 'link_url', 'image_url', 'display_order')

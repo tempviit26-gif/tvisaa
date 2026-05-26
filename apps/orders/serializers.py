@@ -23,7 +23,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
         if not obj.variant:
             return ''
         img = obj.variant.product.images.filter(is_primary=True).first()
-        return img.cloudinary_url if img else ''
+        return img.image_url if img else ''
 
 
 class OrderStatusHistorySerializer(serializers.ModelSerializer):

@@ -19,7 +19,7 @@ class CartItemSerializer(serializers.ModelSerializer):
 
     def get_primary_image(self, obj):
         img = obj.variant.product.images.filter(is_primary=True).first()
-        return img.cloudinary_url if img else ''
+        return img.image_url if img else ''
 
 
 class CartItemCreateSerializer(serializers.Serializer):

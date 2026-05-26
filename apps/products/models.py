@@ -2,6 +2,15 @@ import uuid
 from django.db import models
 
 
+def image_field_url(field):
+    if not field:
+        return ''
+    try:
+        return field.url
+    except ValueError:
+        return ''
+
+
 class Category(models.Model):
     """Top-level product category (e.g. Rings, Necklaces, Bangles)."""
 
@@ -25,7 +34,7 @@ class Category(models.Model):
 
     @property
     def image_url(self):
-        return self.image.url if self.image else ''
+        return image_field_url(self.image)
 
 
 class Subcategory(models.Model):
@@ -52,7 +61,7 @@ class Subcategory(models.Model):
 
     @property
     def image_url(self):
-        return self.image.url if self.image else ''
+        return image_field_url(self.image)
 
 
 class CoatingType(models.Model):
@@ -115,7 +124,7 @@ class Product(models.Model):
         img = self.images.filter(is_primary=True).first()
         if not img:
             img = self.images.first()
-        return img.cloudinary_url if img else ''
+        return img.image_url if img else ''
 
     @property
     def min_price(self):
@@ -163,7 +172,7 @@ class ProductVariant(models.Model):
 
 
 class ProductImage(models.Model):
-    """Image for a product, stored on Cloudinary."""
+    """Image for a product, stored on the configured media storage."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='images')
@@ -174,8 +183,8 @@ class ProductImage(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     @property
-    def cloudinary_url(self):
-        return self.image.url if self.image else ''
+    def image_url(self):
+        return image_field_url(self.image)
 
     class Meta:
         db_table = 'product_images'
@@ -214,15 +223,15 @@ class HeroSlider(models.Model):
         return self.title or f"Slider {self.display_order}"
 
     @property
-    def cloudinary_url(self):
-        return self.image.url if self.image else ''
+    def image_url(self):
+        return image_field_url(self.image)
 
     @property
-    def mobile_cloudinary_url(self):
+    def mobile_image_url(self):
         # Fallback to desktop image when a mobile-specific asset is not set.
         if self.mobile_image:
-            return self.mobile_image.url
-        return self.cloudinary_url
+            return image_field_url(self.mobile_image)
+        return self.image_url
 
 
 class InstagramPost(models.Model):
@@ -244,8 +253,8 @@ class InstagramPost(models.Model):
         return f"Instagram Post {self.display_order}"
 
     @property
-    def cloudinary_url(self):
-        return self.image.url if self.image else ''
+    def image_url(self):
+        return image_field_url(self.image)
 
 
 # Load signals to ensure Next.js cache is purged on save

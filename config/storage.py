@@ -1,37 +1,38 @@
-"""
-Custom Cloudinary storage backend that converts every uploaded image to JPEG
-before sending it to Cloudinary. This significantly reduces file sizes and
-protects Cloudinary credit limits without noticeable quality loss.
-
-Quality 85 is a sweet spot: visually lossless but ~40–60 % smaller than PNG.
-"""
 import io
+import logging
+
+from django.core.files.base import ContentFile
 from PIL import Image
-from cloudinary_storage.storage import MediaCloudinaryStorage
+
+try:
+    from storages.backends.s3 import S3Storage
+except ImportError:  # django-storages < 1.14 compatibility
+    from storages.backends.s3boto3 import S3Boto3Storage as S3Storage
+
+logger = logging.getLogger(__name__)
 
 
-class JPEGCloudinaryStorage(MediaCloudinaryStorage):
+class JPEGS3Storage(S3Storage):
     """
-    Converts any uploaded image to JPEG (quality=85) before sending to
-    Cloudinary. Falls back gracefully if the file cannot be interpreted as
-    an image (e.g. corrupt upload).
+    Converts uploaded images to JPEG before saving them to S3.
+
+    The conversion keeps media uploads small and consistent while still
+    falling back to the original file if Pillow cannot parse the upload.
     """
 
-    QUALITY = 85  # 1–95 — change here to tune the trade-off
+    QUALITY = 85
 
     def _open(self, name, mode="rb"):
         return super()._open(name, mode)
 
     def _save(self, name, content):
-        """Intercept the save, convert to JPEG, then delegate to Cloudinary."""
+        """Convert image uploads to JPEG, then delegate persistence to S3."""
         try:
-            # Read the original bytes
             content.seek(0)
             image = Image.open(content)
+            image.load()
 
-            # Convert palette/transparent modes so JPEG can handle them
             if image.mode in ("RGBA", "P", "LA"):
-                # Paste onto a white background to flatten transparency
                 background = Image.new("RGB", image.size, (255, 255, 255))
                 if image.mode == "P":
                     image = image.convert("RGBA")
@@ -40,25 +41,19 @@ class JPEGCloudinaryStorage(MediaCloudinaryStorage):
             elif image.mode != "RGB":
                 image = image.convert("RGB")
 
-            # Encode as JPEG into an in-memory buffer
             buffer = io.BytesIO()
             image.save(buffer, format="JPEG", quality=self.QUALITY, optimize=True)
             buffer.seek(0)
 
-            # Rename to ensure a .jpg extension so Next.js / browsers recognise it
             if not name.lower().endswith((".jpg", ".jpeg")):
                 base = name.rsplit(".", 1)[0]
                 name = f"{base}.jpg"
 
-            # Replace the content object with our JPEG buffer
-            content = buffer
+            content = ContentFile(buffer.getvalue())
 
         except Exception:
-            # If anything goes wrong, fall back to uploading the original file
-            import logging
-            logging.getLogger(__name__).warning(
-                "JPEGCloudinaryStorage: failed to convert image to JPEG, "
-                "uploading original file instead.",
+            logger.warning(
+                "JPEGS3Storage: failed to convert image to JPEG; uploading original file.",
                 exc_info=True,
             )
             content.seek(0)

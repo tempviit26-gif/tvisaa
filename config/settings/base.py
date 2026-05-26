@@ -38,8 +38,7 @@ THIRD_PARTY_APPS = [
     'rest_framework_simplejwt',
     'corsheaders',
     'django_filters',
-    'cloudinary_storage',
-    'cloudinary',
+    'storages',
 ]
 
 LOCAL_APPS = [
@@ -92,7 +91,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # ──────────────────────────────────────────────
 import dj_database_url  # noqa: E402
 
-DATABASE_URL = config('DATABASE_URL', default='sqlite:///db.sqlite3')
+DATABASE_URL = config('RDS_DATABASE_URL', default=config('DATABASE_URL', default='sqlite:///db.sqlite3'))
 
 DATABASES = {
     'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600)
@@ -135,18 +134,34 @@ MEDIA_ROOT = BASE_DIR / 'media'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ──────────────────────────────────────────────
-# Cloudinary
+# S3 media storage
 # ──────────────────────────────────────────────
-CLOUDINARY_STORAGE = {
-    'CLOUD_NAME': config('CLOUDINARY_CLOUD_NAME', default=''),
-    'API_KEY': config('CLOUDINARY_API_KEY', default=''),
-    'API_SECRET': config('CLOUDINARY_API_SECRET', default=''),
+AWS_ACCESS_KEY_ID = config('AWS_ACCESS_KEY_ID', default='')
+AWS_SECRET_ACCESS_KEY = config('AWS_SECRET_ACCESS_KEY', default='')
+AWS_STORAGE_BUCKET_NAME = config('AWS_STORAGE_BUCKET_NAME', default='')
+AWS_S3_REGION_NAME = config('AWS_S3_REGION_NAME', default='')
+AWS_LOCATION = config('AWS_LOCATION', default='').strip('/')
+AWS_DEFAULT_ACL = None
+AWS_QUERYSTRING_AUTH = config('AWS_QUERYSTRING_AUTH', default=False, cast=bool)
+AWS_S3_FILE_OVERWRITE = config('AWS_S3_FILE_OVERWRITE', default=False, cast=bool)
+AWS_S3_SIGNATURE_VERSION = config('AWS_S3_SIGNATURE_VERSION', default='s3v4')
+AWS_S3_OBJECT_PARAMETERS = {
+    'CacheControl': config('AWS_S3_CACHE_CONTROL', default='max-age=31536000, public'),
 }
+AWS_CLOUDFRONT_DOMAIN = (
+    config('AWS_CLOUDFRONT_DOMAIN', default='')
+    .strip()
+    .replace('https://', '')
+    .replace('http://', '')
+    .rstrip('/')
+)
+AWS_S3_CUSTOM_DOMAIN = AWS_CLOUDFRONT_DOMAIN or (
+    f'{AWS_STORAGE_BUCKET_NAME}.s3.{AWS_S3_REGION_NAME}.amazonaws.com'
+    if AWS_STORAGE_BUCKET_NAME and AWS_S3_REGION_NAME else ''
+)
 STORAGES = {
     "default": {
-        # Custom backend: converts images to JPEG before uploading to Cloudinary
-        # to reduce file sizes and protect credit limits.
-        "BACKEND": "config.storage.JPEGCloudinaryStorage",
+        "BACKEND": "config.storage.JPEGS3Storage",
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",

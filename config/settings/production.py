@@ -22,7 +22,7 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 # Database
 import dj_database_url  # noqa: E402
 # Database configuration – use PostgreSQL if DATABASE_URL is set, otherwise fall back to SQLite for local/dev
-_db_url = config('DATABASE_URL', default='')
+_db_url = config('RDS_DATABASE_URL', default=config('DATABASE_URL', default=''))
 if _db_url:
     DATABASES = {
         'default': dj_database_url.parse(_db_url, conn_max_age=600)
@@ -38,15 +38,6 @@ else:
         }
     }
 STATIC_ROOT = BASE_DIR / "staticfiles"
-# Static files
-STORAGES = {
-    "default": {
-        "BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage",
-    },
-    "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
-    },
-}
 # Remove browsable API in production
 REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES'] = (
     'rest_framework.renderers.JSONRenderer',
