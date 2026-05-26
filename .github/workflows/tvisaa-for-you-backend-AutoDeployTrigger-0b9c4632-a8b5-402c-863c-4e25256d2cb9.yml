@@ -1,27 +1,22 @@
 name: Trigger auto deployment for tvisaa-for-you-backend
 
-# When this action will be executed
 on:
-  # Automatically trigger it when detected changes in repo
   push:
-    branches: 
-      [ main ]
-    paths:
-    - '**'
-    - '.github/workflows/tvisaa-for-you-backend-AutoDeployTrigger-0b9c4632-a8b5-402c-863c-4e25256d2cb9.yml'
+    branches:
+      - main
 
-  # Allow manual trigger 
-  workflow_dispatch:      
+  workflow_dispatch:
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    permissions: 
-      id-token: write #This is required for requesting the OIDC JWT Token
-      contents: read #Required when GH token is used to authenticate with private repo
+
+    permissions:
+      id-token: write
+      contents: read
 
     steps:
-      - name: Checkout to the branch
+      - name: Checkout
         uses: actions/checkout@v2
 
       - name: Azure Login
@@ -31,19 +26,17 @@ jobs:
           tenant-id: ${{ secrets.TVISAAFORYOUBACKEND_AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.TVISAAFORYOUBACKEND_AZURE_SUBSCRIPTION_ID }}
 
-      - name: Build and push container image to registry
+      - name: Build and deploy Container App
         uses: azure/container-apps-deploy-action@v2
         with:
           appSourcePath: ${{ github.workspace }}
-          _dockerfilePathKey_: _dockerfilePath_
-          _targetLabelKey_: _targetLabel_
-          registryUrl: 
-          registryUsername: ${{ secrets.TVISAAFORYOUBACKEND_REGISTRY_USERNAME }}
-          registryPassword: ${{ secrets.TVISAAFORYOUBACKEND_REGISTRY_PASSWORD }}
+
+          acrName: tvisaaforyoubackend
+
           containerAppName: tvisaa-for-you-backend
           resourceGroup: Tvisaa_for_you
-          imageToBuild: default/[parameters('containerAppName')]:${{ github.sha }}
-          _buildArgumentsKey_: |
-            _buildArgumentsValues_
 
+          runtimeStack: python
 
+          targetPort: 8000
+          ingress: external
