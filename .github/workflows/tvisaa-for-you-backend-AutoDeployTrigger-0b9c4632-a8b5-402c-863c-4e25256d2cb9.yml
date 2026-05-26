@@ -31,7 +31,7 @@ jobs:
         with:
           appSourcePath: ${{ github.workspace }}
 
-          acrName: tvisaaforyoubackend
+          acrName: tvisaaforyoubackend-edhzavhrb5fvathw
 
           containerAppName: tvisaa-for-you-backend
           resourceGroup: Tvisaa_for_you
