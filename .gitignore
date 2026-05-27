@@ -50,9 +50,6 @@ Dockerfile.*
 docker-compose*.yml
 
 # ──── Docs / misc ────
-*.md
-*.txt
-!requirements.txt
 *.egg-info/
 dist/
 build/
@@ -62,4 +59,3 @@ url.txt
 .pytest_cache/
 .coverage
 htmlcov/
-tests/

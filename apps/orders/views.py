@@ -24,6 +24,7 @@ from .serializers import (
     OrderListSerializer,
     PaymentHistorySerializer,
 )
+from .throttles import OrderCreateRateThrottle, PaymentVerifyRateThrottle
 
 logger = logging.getLogger('apps.orders')
 
@@ -92,6 +93,7 @@ def fulfill_paid_order(order, razorpay_payment_id=None):
 class CreateOrderView(APIView):
     """POST /api/orders/create/ — Create order from cart, initiate Razorpay payment."""
     permission_classes = [IsAuthenticated]
+    throttle_classes = [OrderCreateRateThrottle]
 
     def post(self, request):
         serializer = CreateOrderSerializer(data=request.data)
@@ -100,6 +102,37 @@ class CreateOrderView(APIView):
 
         user = request.user
         address = get_object_or_404(Address, pk=serializer.validated_data['address_id'], user=user)
+
+        # ── Idempotency guard ────────────────────────────────────────────────
+        # If the user already has a pending order (payment_not_received) created
+        # within the last 30 seconds, return it instead of creating a duplicate.
+        # This is the server-side safety net against double-clicks, network
+        # retries, and any other re-submissions that bypass the frontend lock.
+        idempotency_window = timezone.now() - timezone.timedelta(seconds=30)
+        recent_pending = Order.objects.filter(
+            user=user,
+            status='payment_not_received',
+            created_at__gte=idempotency_window,
+        ).order_by('-created_at').first()
+
+        if recent_pending and recent_pending.razorpay_order_id:
+            logger.info(
+                f'Idempotency: returning existing order {recent_pending.id} '
+                f'for user {user.id} instead of creating duplicate.'
+            )
+            return api_response({
+                'order_id': str(recent_pending.id),
+                'razorpay_order_id': recent_pending.razorpay_order_id,
+                'amount': float(recent_pending.total_amount),
+                'currency': 'INR',
+                'key_id': settings.RAZORPAY_KEY_ID,
+                'user': {
+                    'name': user.name,
+                    'email': user.email,
+                    'phone': user.phone,
+                }
+            }, 'Existing pending order returned', status_code=status.HTTP_200_OK)
+        # ── End idempotency guard ────────────────────────────────────────────
 
         # Get user's cart
         try:
@@ -118,6 +151,7 @@ class CreateOrderView(APIView):
                     f'{item.variant.product.name} ({item.variant.metal_type}) has only '
                     f'{item.variant.stock} items in stock'
                 )
+
 
         # Calculate subtotal
         subtotal = sum(item.variant.price * item.quantity for item in cart_items)
@@ -241,6 +275,7 @@ class CreateOrderView(APIView):
 class VerifyPaymentView(APIView):
     """POST /api/orders/verify-payment/ — Verify Razorpay payment signature."""
     permission_classes = [IsAuthenticated]
+    throttle_classes = [PaymentVerifyRateThrottle]
 
     def post(self, request):
         razorpay_order_id = request.data.get('razorpay_order_id')

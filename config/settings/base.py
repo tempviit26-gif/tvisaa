@@ -193,8 +193,17 @@ REST_FRAMEWORK = {
         'rest_framework.throttling.UserRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '100/minute',
-        'user': '200/minute',
+        # ── General browsing ──────────────────────────────────────────
+        'anon': '60/minute',           # Unauthenticated product/browse traffic
+        'user': '300/minute',          # Authenticated general traffic
+        # ── Sensitive auth endpoints ──────────────────────────────────
+        'login': '5/minute',           # Brute-force protection for login
+        'register': '5/minute',        # Spam-account creation protection
+        'otp_verify': '10/minute',     # OTP guessing protection
+        'otp_resend': '3/minute',      # OTP resend abuse protection
+        # ── High-value commerce endpoints ────────────────────────────
+        'order_create': '10/minute',   # Prevent order flooding
+        'payment_verify': '20/minute', # Prevent payment replay spam
     },
 }
 

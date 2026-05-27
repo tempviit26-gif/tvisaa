@@ -15,6 +15,12 @@ from .serializers import (
     VerifyOTPSerializer,
     ResendOTPSerializer,
 )
+from .throttles import (
+    LoginRateThrottle,
+    RegisterRateThrottle,
+    OTPVerifyRateThrottle,
+    OTPResendRateThrottle,
+)
 
 
 def api_response(data=None, message='Success', success=True, status_code=status.HTTP_200_OK):
@@ -97,6 +103,7 @@ def send_verification_otp(user, otp_code):
 class RegisterView(APIView):
     """POST /api/auth/register/ — Create a new user account and send OTP."""
     permission_classes = [AllowAny]
+    throttle_classes = [RegisterRateThrottle]
 
     def post(self, request):
         email = request.data.get('email', '').strip().lower()
@@ -126,6 +133,7 @@ class RegisterView(APIView):
 class VerifyOTPView(APIView):
     """POST /api/auth/verify-otp/ — Verify email with OTP code."""
     permission_classes = [AllowAny]
+    throttle_classes = [OTPVerifyRateThrottle]
 
     def post(self, request):
         serializer = VerifyOTPSerializer(data=request.data)
@@ -202,6 +210,7 @@ class VerifyOTPView(APIView):
 class ResendOTPView(APIView):
     """POST /api/auth/resend-otp/ — Resend a new OTP to the user's email."""
     permission_classes = [AllowAny]
+    throttle_classes = [OTPResendRateThrottle]
 
     def post(self, request):
         serializer = ResendOTPSerializer(data=request.data)
@@ -228,6 +237,7 @@ class ResendOTPView(APIView):
 class LoginView(APIView):
     """POST /api/auth/login/ — Authenticate and get JWT tokens."""
     permission_classes = [AllowAny]
+    throttle_classes = [LoginRateThrottle]
 
     def post(self, request):
         serializer = UserLoginSerializer(data=request.data)
@@ -321,13 +331,10 @@ class AddressListCreateView(APIView):
         return api_response(serializer.data)
 
     def post(self, request):
-        print(f"\n📪 DEBUG Address POST data: {request.data}")
         serializer = AddressSerializer(data=request.data, context={'request': request})
         if not serializer.is_valid():
-            print(f"❌ Address validation errors: {serializer.errors}")
             return api_error('Validation failed', serializer.errors)
         serializer.save()
-        print(f"✅ Address created successfully")
         return api_response(serializer.data, 'Address created', status_code=status.HTTP_201_CREATED)
 
 
