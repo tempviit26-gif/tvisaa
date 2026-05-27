@@ -1,5 +1,6 @@
 # ──── Python ────
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
 *.so
@@ -15,9 +16,9 @@ media/
 .env
 .env.local
 .env.*.local
+.env.*
 venv/
 env/
-.env.*
 .venv/
 .virtual-env/
 
@@ -37,8 +38,28 @@ desktop.ini
 staticfiles/
 static_collected/
 
-# ──── Misc ────
+# ──── Git ────
+.git/
+.gitignore
+.gitattributes
+
+# ──── Docker ────
+Dockerfile
+Dockerfile.*
+.dockerignore
+docker-compose*.yml
+
+# ──── Docs / misc ────
+*.md
+*.txt
+!requirements.txt
 *.egg-info/
 dist/
 build/
 url.txt
+
+# ──── Tests ────
+.pytest_cache/
+.coverage
+htmlcov/
+tests/
