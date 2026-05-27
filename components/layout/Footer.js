@@ -21,7 +21,7 @@ export default function Footer() {
               alt="Tvisaa_for You"
               width={200}
               height={80}
-              className="mb-6 sm:mb-8 w-20 sm:w-48 lg:w-28 h-auto object-contain brightness-0 invert"
+              className="mb-6 sm:mb-8 w-20 sm:w-48 lg:w-28 h-auto bg-orange-200"
             />
 
             <p className="text-sm sm:text-base lg:text-[17px] leading-7 sm:leading-8 text-[#A89880]">

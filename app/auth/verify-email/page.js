@@ -6,6 +6,7 @@ import { signIn } from 'next-auth/react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { authAPI, extractErrorMessage } from '@/lib/api';
+import { checkAndRecord } from '@/lib/rateLimit';
 import toast from 'react-hot-toast';
 
 function VerifyEmailContent() {
@@ -15,16 +16,33 @@ function VerifyEmailContent() {
     const [otp, setOtp] = useState(['', '', '', '', '', '']);
     const [loading, setLoading] = useState(false);
     const [resending, setResending] = useState(false);
+
+    // Cooldown for the Resend button (UI + rate-limit layer)
     const [cooldown, setCooldown] = useState(0);
+
+    // Rate-limit lockout for verify submissions
+    const [verifyLimited, setVerifyLimited] = useState(false);
+    const [verifyWait, setVerifyWait] = useState(0);
+
     const inputRefs = useRef([]);
 
-    // Countdown timer for resend cooldown
+    // Resend button countdown timer
     useEffect(() => {
         if (cooldown > 0) {
             const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
             return () => clearTimeout(timer);
         }
     }, [cooldown]);
+
+    // Verify rate-limit countdown
+    useEffect(() => {
+        if (verifyWait <= 0) {
+            setVerifyLimited(false);
+            return;
+        }
+        const timer = setTimeout(() => setVerifyWait((s) => s - 1), 1000);
+        return () => clearTimeout(timer);
+    }, [verifyWait]);
 
     // Auto-focus first input
     useEffect(() => {
@@ -72,6 +90,18 @@ function VerifyEmailContent() {
             return;
         }
 
+        // Client-side rate limit check for OTP verification
+        const { limited, waitSeconds: wait } = checkAndRecord('otp_verify');
+        if (limited) {
+            setVerifyLimited(true);
+            setVerifyWait(wait);
+            toast.error(`Too many verification attempts. Please wait ${wait} seconds.`, {
+                icon: '🚦',
+                duration: 5000,
+            });
+            return;
+        }
+
         setLoading(true);
         try {
             const res = await authAPI.verifyOTP({ email, otp: otpCode });
@@ -93,13 +123,30 @@ function VerifyEmailContent() {
                 router.refresh();
             }
         } catch (err) {
-            toast.error(extractErrorMessage(err, 'Invalid or expired OTP'));
+            if (err.response?.status === 429) {
+                // Backend 429 — already handled by the API client toast
+                setVerifyLimited(true);
+                setVerifyWait(60);
+            } else {
+                toast.error(extractErrorMessage(err, 'Invalid or expired OTP'));
+            }
         } finally {
             setLoading(false);
         }
     };
 
     const handleResend = async () => {
+        // Client-side rate limit check for OTP resend (3 per 5 min)
+        const { limited, waitSeconds: wait } = checkAndRecord('otp_resend');
+        if (limited) {
+            setCooldown(wait);
+            toast.error(`Please wait ${wait} seconds before requesting a new code.`, {
+                icon: '🚦',
+                duration: 5000,
+            });
+            return;
+        }
+
         setResending(true);
         try {
             await authAPI.resendOTP({ email });
@@ -107,8 +154,13 @@ function VerifyEmailContent() {
             setCooldown(60);
             setOtp(['', '', '', '', '', '']);
             inputRefs.current[0]?.focus();
-        } catch {
-            toast.error('Failed to resend code');
+        } catch (err) {
+            if (err.response?.status === 429) {
+                // Backend 429 — already handled by API client toast
+                setCooldown(60);
+            } else {
+                toast.error('Failed to resend code');
+            }
         } finally {
             setResending(false);
         }
@@ -127,6 +179,8 @@ function VerifyEmailContent() {
             </div>
         );
     }
+
+    const verifyDisabled = loading || verifyLimited || otp.join('').length !== 6;
 
     return (
         <div className="min-h-[80vh] flex items-center justify-center px-4 py-12">
@@ -158,17 +212,29 @@ function VerifyEmailContent() {
                             value={digit}
                             onChange={(e) => handleChange(index, e.target.value)}
                             onKeyDown={(e) => handleKeyDown(index, e)}
-                            className="w-12 h-14 text-center text-xl font-jost font-medium border-2 border-blush bg-white text-noir outline-none focus:border-deep-rose transition-colors"
+                            disabled={loading || verifyLimited}
+                            className="w-12 h-14 text-center text-xl font-jost font-medium border-2 border-blush bg-white text-noir outline-none focus:border-deep-rose transition-colors disabled:opacity-50"
                         />
                     ))}
                 </div>
 
+                {verifyLimited && verifyWait > 0 && (
+                    <p className="text-xs text-center text-deep-rose/80 font-jost mb-4">
+                        🚦 Too many attempts. Try again in{' '}
+                        <span className="font-semibold">{verifyWait}s</span>
+                    </p>
+                )}
+
                 <button
                     onClick={handleVerify}
-                    disabled={loading || otp.join('').length !== 6}
+                    disabled={verifyDisabled}
                     className="w-full bg-deep-rose text-white py-3.5 text-sm font-jost font-medium tracking-wider uppercase hover:bg-deep-rose/90 transition-colors disabled:opacity-50 mb-6"
                 >
-                    {loading ? 'Verifying...' : 'Verify Email'}
+                    {loading
+                        ? 'Verifying...'
+                        : verifyLimited && verifyWait > 0
+                        ? `Try again in ${verifyWait}s`
+                        : 'Verify Email'}
                 </button>
 
                 <p className="text-sm text-mid font-light">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -20,6 +20,10 @@ export default function CheckoutPage() {
     });
     const [processing, setProcessing] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState('razorpay');
+    // Synchronous ref lock — prevents double-click race condition.
+    // Unlike setState, ref updates are immediate and don't wait for a re-render,
+    // so a second click within the same event loop tick is blocked instantly.
+    const processingRef = useRef(false);
 
     const { data: addresses, refetch: refetchAddresses } = useQuery({
         queryKey: QUERY_KEYS.addresses,
@@ -71,12 +75,19 @@ export default function CheckoutPage() {
     const total = subtotal + shipping;
 
     const handleCheckout = async () => {
+        // Synchronous guard — blocks re-entrant calls from double-clicks before
+        // React has had a chance to re-render the button as disabled.
+        if (processingRef.current) return;
+        processingRef.current = true;
+
         if (!selectedAddress) {
             toast.error('Please select a delivery address');
+            processingRef.current = false;
             return;
         }
         if (items.length === 0) {
             toast.error('Your cart is empty');
+            processingRef.current = false;
             return;
         }
 
@@ -120,6 +131,7 @@ export default function CheckoutPage() {
         } catch (err) {
             toast.error(extractErrorMessage(err, 'Failed to create order'));
         } finally {
+            processingRef.current = false;
             setProcessing(false);
         }
     };
