@@ -13,12 +13,12 @@ class Migration(migrations.Migration):
         migrations.DeleteModel(
             name='PromotionalBanner',
         ),
-        migrations.AddField(
+        migrations.AlterField(
             model_name='product',
             name='discount_text',
             field=models.CharField(blank=True, default='', help_text='e.g. "Save 20%", "Sale"', max_length=50),
         ),
-        migrations.AddField(
+        migrations.AlterField(
             model_name='product',
             name='discounted_price',
             field=models.DecimalField(blank=True, decimal_places=2, help_text='Set this to override base_price with a discount', max_digits=12, null=True),
