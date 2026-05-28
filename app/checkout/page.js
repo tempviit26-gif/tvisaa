@@ -29,7 +29,7 @@ export default function CheckoutPage() {
         queryKey: QUERY_KEYS.addresses,
         queryFn: async () => {
             const res = await authAPI.getAddresses();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         enabled: !!session,
     });
@@ -38,7 +38,7 @@ export default function CheckoutPage() {
         queryKey: QUERY_KEYS.cart,
         queryFn: async () => {
             const res = await cartAPI.getCart();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         enabled: !!session,
     });
@@ -47,7 +47,7 @@ export default function CheckoutPage() {
         mutationFn: (data) => authAPI.createAddress(data),
         onSuccess: (res) => {
             refetchAddresses();
-            setSelectedAddress(res.data.data.id);
+            setSelectedAddress(res.data?.data || res.data.id);
             setShowAddressForm(false);
             setNewAddress({ full_name: '', street: '', city: '', state: '', pincode: '' });
             toast.success('Address added');
@@ -94,7 +94,7 @@ export default function CheckoutPage() {
         setProcessing(true);
         try {
             const res = await ordersAPI.createOrder({ address_id: selectedAddress, payment_method: paymentMethod });
-            const orderData = res.data.data;
+            const orderData = res.data?.data || res.data;
 
             if (paymentMethod === 'COD') {
                 toast.success('Order placed successfully!');

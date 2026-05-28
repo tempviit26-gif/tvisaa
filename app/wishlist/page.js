@@ -19,7 +19,7 @@ export default function WishlistPage() {
         queryKey: QUERY_KEYS.wishlist,
         queryFn: async () => {
             const res = await wishlistAPI.getWishlist();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
     });
 

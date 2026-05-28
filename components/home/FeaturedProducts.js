@@ -22,7 +22,7 @@ export default function FeaturedProducts() {
             const params = { page_size: 8 };
             if (activeTab) params.search = activeTab;
             const res = await productsAPI.getProducts(params);
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         staleTime: 60 * 60 * 1000,
     });

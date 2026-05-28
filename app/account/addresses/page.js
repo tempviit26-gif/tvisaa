@@ -20,7 +20,7 @@ export default function AddressesPage() {
         queryKey: QUERY_KEYS.addresses,
         queryFn: async () => {
             const res = await authAPI.getAddresses();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         enabled: !!session,
     });

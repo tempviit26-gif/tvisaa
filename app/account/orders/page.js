@@ -38,7 +38,7 @@ export default function OrdersPage() {
         queryKey: QUERY_KEYS.orders,
         queryFn: async () => {
             const res = await ordersAPI.getOrders();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         enabled: !!session,
     });

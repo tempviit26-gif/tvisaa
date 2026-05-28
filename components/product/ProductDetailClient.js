@@ -27,7 +27,7 @@ export default function ProductDetailClient({ product }) {
                 cache: 'no-store',
             });
             const data = await res.json();
-            return data.data;
+            return data?.data || data;
         },
         enabled: !!product?.id,
         staleTime: 0,

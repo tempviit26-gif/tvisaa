@@ -22,7 +22,7 @@ export default function Navbar() {
         queryKey: QUERY_KEYS.cart,
         queryFn: async () => {
             const res = await cartAPI.getCart();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         staleTime: 0,
         refetchOnWindowFocus: true,
@@ -33,7 +33,7 @@ export default function Navbar() {
         queryKey: QUERY_KEYS.categories,
         queryFn: async () => {
             const res = await productsAPI.getCategories();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         staleTime: 60 * 1000,
     });

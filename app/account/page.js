@@ -20,7 +20,7 @@ export default function AccountPage() {
         queryKey: QUERY_KEYS.profile,
         queryFn: async () => {
             const res = await authAPI.getProfile();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         enabled: !!session,
     });

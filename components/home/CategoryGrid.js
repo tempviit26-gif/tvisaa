@@ -26,7 +26,7 @@ export default function CategoryGrid() {
         queryKey: QUERY_KEYS.categories,
         queryFn: async () => {
             const res = await productsAPI.getCategories();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         staleTime: 60 * 1000,
     });

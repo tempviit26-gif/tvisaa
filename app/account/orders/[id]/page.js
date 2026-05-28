@@ -39,7 +39,7 @@ export default function OrderDetailPage() {
         queryKey: QUERY_KEYS.order(id),
         queryFn: async () => {
             const res = await ordersAPI.getOrder(id);
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         enabled: !!session,
     });

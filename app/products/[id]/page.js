@@ -17,7 +17,7 @@ export async function generateStaticParams() {
         });
         if (!res.ok) return [];
         const data = await res.json();
-        const products = data.data?.results || data.data || [];
+        const products = Array.isArray(data) ? data : (data?.results || data?.data?.results || data?.data || []);
         return products.map((p) => ({
             id: String(p.id),
         }));
@@ -42,7 +42,7 @@ async function getProduct(slug) {
         });
         if (!res.ok) return null;
         const data = await res.json();
-        return data.data;
+        return data?.data || data;
     } catch (e) {
         return null;
     } finally {

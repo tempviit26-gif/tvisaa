@@ -139,7 +139,7 @@ export default function CartDrawer({ isOpen }) {
         queryKey: QUERY_KEYS.cart,
         queryFn: async () => {
             const res = await cartAPI.getCart();
-            return res.data.data;
+            return res.data?.data || res.data;
         },
         enabled: isOpen,
         staleTime: 0,

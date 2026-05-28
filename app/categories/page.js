@@ -18,7 +18,7 @@ async function getCategories() {
         });
         if (!res.ok) return [];
         const data = await res.json();
-        return data.data?.results || data.data || [];
+        return Array.isArray(data) ? data : (data?.results || data?.data?.results || data?.data || []);
     } catch (e) {
         return [];
     } finally {

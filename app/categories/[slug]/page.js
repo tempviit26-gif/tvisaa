@@ -18,7 +18,7 @@ export async function generateStaticParams() {
         });
         if (!res.ok) return [];
         const data = await res.json();
-        const categories = data.data?.results || data.data || [];
+        const categories = Array.isArray(data) ? data : (data?.results || data?.data?.results || data?.data || []);
         return categories.map((cat) => ({
             slug: cat.slug,
         }));
