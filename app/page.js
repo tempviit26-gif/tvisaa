@@ -115,6 +115,11 @@ export default async function HomePage() {
                         <div className="col-span-full py-12 text-center text-[#8C7C66] font-jost">More quick picks arriving soon...</div>
                     )}
                 </div>
+                <div className="mt-16 text-center">
+                    <Link href="/products?filter=quick_picks" className="inline-flex items-center justify-center gap-2 text-sm font-jost uppercase tracking-widest text-[#31271D] border border-[#31271D] px-8 py-3 hover:bg-[#31271D] hover:text-[#F9F6F0] transition-colors duration-300">
+                        View All Collections <FiArrowRight />
+                    </Link>
+                </div>
             </section>
 
             {/* 5. New Arrivals */}
@@ -162,7 +167,7 @@ export default async function HomePage() {
             </section>
 
             {/* 7. Happy Customers & Trust Strip */}
-            <HappyCustomersClient posts={instaPosts} />
+            {/* <HappyCustomersClient posts={instaPosts} /> */}
         </div>
     );
 }
