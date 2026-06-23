@@ -15,6 +15,6 @@ urlpatterns = [
     path('api/orders/', include('apps.orders.urls')),
     path("health/", health_check),
 ]
-
+# added payment
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
