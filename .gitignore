@@ -59,3 +59,6 @@ url.txt
 .pytest_cache/
 .coverage
 htmlcov/
+/skills
+/.claude
+*.md

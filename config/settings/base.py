@@ -144,7 +144,7 @@ AWS_QUERYSTRING_AUTH = config('AWS_QUERYSTRING_AUTH', default=False, cast=bool)
 AWS_S3_FILE_OVERWRITE = config('AWS_S3_FILE_OVERWRITE', default=False, cast=bool)
 AWS_S3_SIGNATURE_VERSION = config('AWS_S3_SIGNATURE_VERSION', default='s3v4')
 AWS_S3_OBJECT_PARAMETERS = {
-    'CacheControl': config('AWS_S3_CACHE_CONTROL', default='max-age=31536000, public'),
+    'CacheControl': config('AWS_S3_CACHE_CONTROL', default='max-age=31536000, public, immutable'),
 }
 AWS_CLOUDFRONT_DOMAIN = (
     config('AWS_CLOUDFRONT_DOMAIN', default='')
