@@ -1,5 +1,5 @@
 import logging
-import threading
+from concurrent.futures import ThreadPoolExecutor
 import requests
 from django.db import transaction
 from django.db.models.signals import post_save, post_delete
@@ -7,6 +7,15 @@ from django.dispatch import receiver
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
+
+# Reusable HTTP session with connection pooling for revalidation requests
+_revalidate_session = requests.Session()
+
+# Bounded thread pool executor to prevent thread exhaustion during bulk updates
+_REVALIDATE_EXECUTOR = ThreadPoolExecutor(
+    max_workers=4,
+    thread_name_prefix="NextJS-Revalidate",
+)
 
 
 def _clean_env_value(value):
@@ -64,7 +73,7 @@ def revalidate_nextjs(tags):
             "tags": clean_tags,
             "tag": clean_tags[0],
         }
-        response = requests.post(
+        response = _revalidate_session.post(
             f"{frontend_url}/api/revalidate",
             json=payload,
             timeout=5,
@@ -97,19 +106,10 @@ def revalidate_nextjs(tags):
 
 def revalidate_after_commit(tags):
     """
-    Run Next.js cache invalidation in a non-blocking background daemon thread
+    Run Next.js cache invalidation in a bounded thread pool worker
     after the database transaction successfully commits.
     """
-    def _dispatch_in_background(tags_to_purge):
-        worker = threading.Thread(
-            target=revalidate_nextjs,
-            args=(tags_to_purge,),
-            daemon=True,
-            name="NextJS-Revalidate-Worker",
-        )
-        worker.start()
-
-    transaction.on_commit(lambda: _dispatch_in_background(tags))
+    transaction.on_commit(lambda: _REVALIDATE_EXECUTOR.submit(revalidate_nextjs, tags))
 
 
 # Product signals
@@ -124,15 +124,20 @@ def product_changed(sender, instance, **kwargs):
     Purge product lists and the specific product detail page cache (hybrid granularity)
     when product data, variants, or images change.
     """
-    slug = None
+    product_identifier = None
     if isinstance(instance, Product):
-        slug = instance.slug
+        product_identifier = getattr(instance, 'slug', None) or str(instance.pk)
+    elif hasattr(instance, 'product_id') and instance.product_id:
+        product_obj = getattr(instance, 'product', None)
+        product_identifier = getattr(product_obj, 'slug', None) if product_obj else None
+        if not product_identifier:
+            product_identifier = str(instance.product_id)
     elif hasattr(instance, 'product') and instance.product:
-        slug = instance.product.slug
+        product_identifier = getattr(instance.product, 'slug', None) or str(instance.product.pk)
 
     tags = ['products']
-    if slug:
-        tags.append(f'product-{slug}')
+    if product_identifier:
+        tags.append(f'product-{product_identifier}')
 
     revalidate_after_commit(tags)
 
@@ -141,7 +146,12 @@ def product_changed(sender, instance, **kwargs):
 @receiver([post_save, post_delete], sender=Subcategory)
 def category_changed(sender, instance, **kwargs):
     """Purge categories and products when navigation structure changes."""
-    revalidate_after_commit(['categories', 'products'])
+    slug = getattr(instance, 'slug', None)
+    prefix = 'category' if isinstance(instance, Category) else 'subcategory'
+    tags = ['categories', 'products']
+    if slug:
+        tags.append(f'{prefix}-{slug}')
+    revalidate_after_commit(tags)
 
 
 @receiver([post_save, post_delete], sender=InstagramPost)

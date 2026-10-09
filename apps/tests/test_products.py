@@ -151,3 +151,53 @@ class HomepageEndpointTests(APITestCase):
     def test_homepage_all_endpoint(self):
         res = self.client.get('/api/products/homepage/all/')
         self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+
+from unittest.mock import patch
+
+
+@NO_THROTTLE
+class RevalidationSignalsTests(APITestCase):
+    """Tests for Next.js ISR cache revalidation signals and batching."""
+
+    def setUp(self):
+        self.cat, self.sub, self.p1, self.p2, self.v1, self.v2 = _make_full_catalog()
+
+    @patch('apps.products.signals.revalidate_nextjs')
+    def test_product_save_triggers_revalidation_with_hybrid_tags(self, mock_revalidate):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.p1.name = "Updated Gold Ring"
+            self.p1.save()
+
+        mock_revalidate.assert_called()
+        call_tags = mock_revalidate.call_args[0][0]
+        self.assertIn('products', call_tags)
+        self.assertIn(f'product-{self.p1.pk}', call_tags)
+
+    @patch('apps.products.signals.revalidate_nextjs')
+    def test_category_save_triggers_revalidation_with_category_slug(self, mock_revalidate):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.cat.name = "Wedding Rings"
+            self.cat.save()
+
+        mock_revalidate.assert_called()
+        call_tags = mock_revalidate.call_args[0][0]
+        self.assertIn('categories', call_tags)
+        self.assertIn('products', call_tags)
+        self.assertIn(f'category-{self.cat.slug}', call_tags)
+
+    @override_settings(FRONTEND_URL='https://tvisaa.com', REVALIDATION_SECRET='super-secret')
+    @patch('apps.products.signals._revalidate_session.post')
+    def test_revalidate_nextjs_batches_payload(self, mock_post):
+        from apps.products.signals import revalidate_nextjs
+        mock_post.return_value.status_code = 200
+
+        revalidate_nextjs(['products', 'product-test-uuid', 'products'])
+
+        mock_post.assert_called_once()
+        args, kwargs = mock_post.call_args
+        self.assertEqual(args[0], 'https://tvisaa.com/api/revalidate')
+        self.assertEqual(kwargs['json']['secret'], 'super-secret')
+        self.assertEqual(kwargs['json']['tags'], ['products', 'product-test-uuid'])
+        self.assertEqual(kwargs['json']['tag'], 'products')
+
