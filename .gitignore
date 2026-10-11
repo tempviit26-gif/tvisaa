@@ -1,5 +1,6 @@
 # ──── Dependencies ────
 node_modules/
+.venv/
 .pnp/
 .pnp.js
 
@@ -37,3 +38,6 @@ Thumbs.db
 # ──── Misc ────
 *.tsbuildinfo
 next-env.d.ts
+google-oauth*.json
+client_secret*.json
+
