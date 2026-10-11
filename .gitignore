@@ -40,4 +40,6 @@ Thumbs.db
 next-env.d.ts
 google-oauth*.json
 client_secret*.json
+.worktrees/
+
 
