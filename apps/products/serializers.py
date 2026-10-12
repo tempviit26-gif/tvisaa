@@ -64,6 +64,8 @@ class ProductListSerializer(serializers.ModelSerializer):
             images = obj._prefetched_objects_cache['images']
             primary = next((img for img in images if img.is_primary), None)
             return primary or (images[0] if images else None)
+        if hasattr(obj, 'images'):
+            return obj.images.filter(is_primary=True).first() or obj.images.first()
         return None
 
     def get_primary_image(self, obj):

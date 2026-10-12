@@ -173,8 +173,8 @@ STORAGES = {
 Q_CLUSTER = {
     'name': 'tvisaa',
     'workers': config('Q_CLUSTER_WORKERS', default=2, cast=int),
-    'timeout': config('Q_CLUSTER_TIMEOUT', default=90, cast=int),
-    'retry': config('Q_CLUSTER_RETRY', default=120, cast=int),
+    'timeout': config('Q_CLUSTER_TIMEOUT', default=120, cast=int),
+    'retry': config('Q_CLUSTER_RETRY', default=150, cast=int),
     'queue_limit': 50,
     'bulk': 10,
     'orm': 'default',

@@ -477,3 +477,62 @@ class SerializersImageVariantsTests(TestCase):
         self.assertIn('mobile_fallback_url', data)
         self.assertIn('mobile_variants', data)
 
+    def test_missing_variants_graceful_fallbacks(self):
+        """
+        Verify that if variants are missing (e.g. background worker not running or job failed),
+        models and serializers still return a usable fallback image URL and empty variants.
+        """
+        from apps.products.serializers import (
+            ProductImageSerializer,
+            CategorySerializer,
+            HeroSliderSerializer,
+            ProductListSerializer,
+        )
+
+        # 1. ProductImage without variants
+        prod_img = ProductImage.objects.create(
+            product=self.product,
+            image=create_test_image('JPEG', size=(800, 600)),
+        )
+        prod_img.variants.all().delete()
+        self.assertEqual(prod_img.variants.count(), 0)
+        self.assertEqual(prod_img.fallback_url, prod_img.image_url)
+
+        img_data = ProductImageSerializer(prod_img).data
+        self.assertEqual(img_data['fallback_url'], prod_img.image_url)
+        self.assertEqual(img_data['variants'], {})
+
+        # 2. Product in listing without variants
+        list_data = ProductListSerializer(self.product).data
+        self.assertTrue(list_data['primary_image'])
+        self.assertEqual(list_data['primary_image_fallback'], list_data['primary_image'])
+        self.assertEqual(list_data['primary_image_variants'], {})
+
+        # 3. Category without variants
+        cat = Category.objects.create(
+            name='Pendants',
+            slug='pendants',
+            image=create_test_image('JPEG', size=(600, 600)),
+        )
+        cat.variants.all().delete()
+        self.assertEqual(cat.fallback_url, cat.image_url)
+        cat_data = CategorySerializer(cat).data
+        self.assertEqual(cat_data['fallback_url'], cat.image_url)
+        self.assertEqual(cat_data['variants'], {})
+
+        # 4. HeroSlider without variants
+        hero = HeroSlider.objects.create(
+            title='Autumn Edit',
+            image=create_test_image('JPEG', size=(1200, 600)),
+            mobile_image=create_test_image('JPEG', size=(600, 800)),
+        )
+        hero.variants.all().delete()
+        self.assertEqual(hero.fallback_url, hero.image_url)
+        self.assertEqual(hero.mobile_fallback_url, hero.mobile_image_url)
+        hero_data = HeroSliderSerializer(hero).data
+        self.assertEqual(hero_data['fallback_url'], hero.image_url)
+        self.assertEqual(hero_data['mobile_fallback_url'], hero.mobile_image_url)
+        self.assertEqual(hero_data['variants'], {})
+        self.assertEqual(hero_data['mobile_variants'], {})
+
+
