@@ -3,9 +3,18 @@ from .models import Category, Subcategory, Product, ProductVariant, ProductImage
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
+    variants = serializers.SerializerMethodField()
+    fallback_url = serializers.ReadOnlyField()
+
     class Meta:
         model = ProductImage
-        fields = ('id', 'image_url', 'is_primary', 'display_order')
+        fields = (
+            'id', 'image_url', 'fallback_url', 'is_primary', 'display_order',
+            'width', 'height', 'file_size', 'format', 'has_alpha', 'variants'
+        )
+
+    def get_variants(self, obj):
+        return obj.variants_dict
 
 
 class CoatingTypeSerializer(serializers.ModelSerializer):
@@ -111,10 +120,15 @@ class SubcategorySerializer(serializers.ModelSerializer):
 class CategorySerializer(serializers.ModelSerializer):
     subcategories = SubcategorySerializer(many=True, read_only=True)
     product_count = serializers.SerializerMethodField()
+    fallback_url = serializers.ReadOnlyField()
+    variants = serializers.SerializerMethodField()
 
     class Meta:
         model = Category
-        fields = ('id', 'name', 'slug', 'image_url', 'display_order', 'subcategories', 'product_count')
+        fields = ('id', 'name', 'slug', 'image_url', 'fallback_url', 'variants', 'display_order', 'subcategories', 'product_count')
+
+    def get_variants(self, obj):
+        return obj.variants_dict
 
     def get_product_count(self, obj):
         if hasattr(obj, '_prefetched_objects_cache') and 'products' in obj._prefetched_objects_cache:
@@ -124,16 +138,37 @@ class CategorySerializer(serializers.ModelSerializer):
 
 class CategoryListSerializer(serializers.ModelSerializer):
     """Lightweight category serializer without nested subcategories."""
+    fallback_url = serializers.ReadOnlyField()
+    variants = serializers.SerializerMethodField()
 
     class Meta:
         model = Category
-        fields = ('id', 'name', 'slug', 'image_url', 'display_order')
+        fields = ('id', 'name', 'slug', 'image_url', 'fallback_url', 'variants', 'display_order')
+
+    def get_variants(self, obj):
+        return obj.variants_dict
 
 
 class HeroSliderSerializer(serializers.ModelSerializer):
+    fallback_url = serializers.ReadOnlyField()
+    variants = serializers.SerializerMethodField()
+    mobile_fallback_url = serializers.ReadOnlyField()
+    mobile_variants = serializers.SerializerMethodField()
+
     class Meta:
         model = HeroSlider
-        fields = ('id', 'title', 'subtitle', 'link_url', 'image_url', 'mobile_image_url', 'display_order')
+        fields = (
+            'id', 'title', 'subtitle', 'link_url',
+            'image_url', 'fallback_url', 'variants',
+            'mobile_image_url', 'mobile_fallback_url', 'mobile_variants',
+            'display_order'
+        )
+
+    def get_variants(self, obj):
+        return obj.variants_dict
+
+    def get_mobile_variants(self, obj):
+        return obj.mobile_variants_dict
 
 
 class InstagramPostSerializer(serializers.ModelSerializer):

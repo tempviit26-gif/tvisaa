@@ -91,7 +91,7 @@ class ProductDetailView(generics.RetrieveAPIView):
             'category', 'subcategory'
         ).prefetch_related(
             Prefetch('variants'),
-            Prefetch('images', queryset=ProductImage.objects.order_by('display_order')),
+            Prefetch('images', queryset=ProductImage.objects.prefetch_related('variants').order_by('display_order')),
         )
 
     def retrieve(self, request, *args, **kwargs):
@@ -109,6 +109,7 @@ class CategoryListView(generics.ListAPIView):
 
     def get_queryset(self):
         return Category.objects.filter(is_active=True).prefetch_related(
+            'variants',
             Prefetch('subcategories', queryset=Subcategory.objects.filter(is_active=True).order_by('display_order')),
             'products',
         ).order_by('display_order')
@@ -201,7 +202,7 @@ class HeroSliderListView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        return HeroSlider.objects.filter(is_active=True).order_by('display_order')
+        return HeroSlider.objects.filter(is_active=True).prefetch_related('variants').order_by('display_order')
 
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)

@@ -44,6 +44,15 @@ if 'test' in sys.argv:
             'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
         }
     }
+    STORAGES = {
+        "default": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+        },
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        },
+    }
+    Q_CLUSTER['sync'] = True
     # Execute revalidation tasks synchronously in tests to eliminate race conditions
     import concurrent.futures
     class _SyncExecutor:

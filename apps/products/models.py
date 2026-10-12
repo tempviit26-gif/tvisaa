@@ -18,6 +18,12 @@ class Category(models.Model):
     name = models.CharField(max_length=100)
     slug = models.SlugField(unique=True)
     image = models.ImageField(upload_to='categories/', null=True, blank=True)
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
+    file_size = models.PositiveIntegerField(null=True, blank=True)
+    format = models.CharField(max_length=10, blank=True, default='')
+    has_alpha = models.BooleanField(default=False)
+    content_hash = models.CharField(max_length=64, blank=True, default='')
     is_active = models.BooleanField(default=True)
     display_order = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -35,6 +41,82 @@ class Category(models.Model):
     @property
     def image_url(self):
         return image_field_url(self.image)
+
+    @property
+    def fallback_url(self):
+        fallbacks = [v for v in self.variants.all() if v.format in ('jpeg', 'png')]
+        if fallbacks:
+            return max(fallbacks, key=lambda v: v.width).image_url
+        return self.image_url
+
+    @property
+    def variants_dict(self):
+        grouped = {}
+        for v in self.variants.all():
+            grouped.setdefault(v.format, []).append({
+                'width': v.width,
+                'height': v.height,
+                'url': v.image_url,
+                'size': v.file_size,
+            })
+        return grouped
+
+    def save(self, *args, **kwargs):
+        is_new = self._state.adding
+        has_new_image = False
+        old_image_name = None
+        if is_new and self.image:
+            has_new_image = True
+        elif not is_new and self.image:
+            orig = Category.objects.filter(pk=self.pk).values('image').first()
+            if orig and orig['image'] != self.image.name:
+                has_new_image = True
+                old_image_name = orig['image']
+
+        super().save(*args, **kwargs)
+
+        if old_image_name:
+            try:
+                from django.core.files.storage import default_storage
+                default_storage.delete(old_image_name)
+            except Exception:
+                pass
+
+        if has_new_image:
+            from .image_pipeline import ImagePipelineService
+            ImagePipelineService.enqueue_or_process(self, image_field_name='image', folder_prefix='categories')
+
+    def delete(self, *args, **kwargs):
+        from .image_pipeline import ImagePipelineService
+        ImagePipelineService.cleanup_instance_images(self, image_field_name='image')
+        super().delete(*args, **kwargs)
+
+
+class CategoryVariant(models.Model):
+    """Generated responsive variant for a category image."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='variants')
+    image = models.ImageField(upload_to='categories/variants/')
+    format = models.CharField(max_length=10)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    file_size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def image_url(self):
+        return image_field_url(self.image)
+
+    class Meta:
+        db_table = 'category_variants'
+        verbose_name = 'Category Variant'
+        verbose_name_plural = 'Category Variants'
+        unique_together = ('category', 'format', 'width')
+        ordering = ['width', 'format']
+
+    def __str__(self):
+        return f"{self.category.name} ({self.format} {self.width}w)"
 
 
 class Subcategory(models.Model):
@@ -179,12 +261,67 @@ class ProductImage(models.Model):
     image = models.ImageField(upload_to='products/')
     is_primary = models.BooleanField(default=False)
     display_order = models.IntegerField(default=0)
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
+    file_size = models.PositiveIntegerField(null=True, blank=True)
+    format = models.CharField(max_length=20, blank=True, default='')
+    has_alpha = models.BooleanField(default=False)
+    content_hash = models.CharField(max_length=64, blank=True, default='', db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     @property
     def image_url(self):
         return image_field_url(self.image)
+
+    @property
+    def fallback_url(self):
+        fallbacks = [v for v in self.variants.all() if v.format in ('jpeg', 'png')]
+        if fallbacks:
+            return max(fallbacks, key=lambda v: v.width).image_url
+        return self.image_url
+
+    @property
+    def variants_dict(self):
+        grouped = {}
+        for v in self.variants.all():
+            grouped.setdefault(v.format, []).append({
+                'width': v.width,
+                'height': v.height,
+                'url': v.image_url,
+                'size': v.file_size,
+            })
+        return grouped
+
+    def save(self, *args, **kwargs):
+        is_new = self._state.adding
+        has_new_image = False
+        old_image_name = None
+        if is_new and self.image:
+            has_new_image = True
+        elif not is_new and self.image:
+            orig = ProductImage.objects.filter(pk=self.pk).values('image').first()
+            if orig and orig['image'] != self.image.name:
+                has_new_image = True
+                old_image_name = orig['image']
+
+        super().save(*args, **kwargs)
+
+        if old_image_name:
+            try:
+                from django.core.files.storage import default_storage
+                default_storage.delete(old_image_name)
+            except Exception:
+                pass
+
+        if has_new_image:
+            from .image_pipeline import ImagePipelineService
+            ImagePipelineService.enqueue_or_process(self, image_field_name='image', folder_prefix='products')
+
+    def delete(self, *args, **kwargs):
+        from .image_pipeline import ImagePipelineService
+        ImagePipelineService.cleanup_instance_images(self)
+        super().delete(*args, **kwargs)
 
     class Meta:
         db_table = 'product_images'
@@ -196,16 +333,57 @@ class ProductImage(models.Model):
         return f"{self.product.name} Image"
 
 
+class ProductImageVariant(models.Model):
+    """Generated responsive variant (format + width) for a product image."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    product_image = models.ForeignKey(ProductImage, on_delete=models.CASCADE, related_name='variants')
+    image = models.ImageField(upload_to='products/variants/')
+    format = models.CharField(max_length=10)  # 'avif', 'webp', 'jpeg', 'png', 'svg'
+    width = models.PositiveIntegerField()     # 400, 800, 1200, 1600
+    height = models.PositiveIntegerField()
+    file_size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def image_url(self):
+        return image_field_url(self.image)
+
+    class Meta:
+        db_table = 'product_image_variants'
+        verbose_name = 'Product Image Variant'
+        verbose_name_plural = 'Product Image Variants'
+        unique_together = ('product_image', 'format', 'width')
+        ordering = ['width', 'format']
+
+    def __str__(self):
+        return f"{self.product_image} ({self.format} {self.width}w)"
+
+
 class HeroSlider(models.Model):
     """Dynamic hero images for the homepage."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     image = models.ImageField(upload_to='hero_sliders/')
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
+    file_size = models.PositiveIntegerField(null=True, blank=True)
+    format = models.CharField(max_length=10, blank=True, default='')
+    has_alpha = models.BooleanField(default=False)
+    content_hash = models.CharField(max_length=64, blank=True, default='')
+
     mobile_image = models.ImageField(
         upload_to='hero_sliders/mobile/',
         null=True,
         blank=True,
         help_text='Optional mobile-optimized hero image (recommended portrait ratio like 3:4).',
     )
+    mobile_width = models.PositiveIntegerField(null=True, blank=True)
+    mobile_height = models.PositiveIntegerField(null=True, blank=True)
+    mobile_file_size = models.PositiveIntegerField(null=True, blank=True)
+    mobile_format = models.CharField(max_length=10, blank=True, default='')
+    mobile_has_alpha = models.BooleanField(default=False)
+    mobile_content_hash = models.CharField(max_length=64, blank=True, default='')
+
     title = models.CharField(max_length=255, blank=True, default='')
     subtitle = models.CharField(max_length=255, blank=True, default='')
     link_url = models.CharField(max_length=500, blank=True, default='')
@@ -227,11 +405,132 @@ class HeroSlider(models.Model):
         return image_field_url(self.image)
 
     @property
+    def fallback_url(self):
+        fallbacks = [v for v in self.variants.all() if v.variant_type == 'desktop' and v.format in ('jpeg', 'png')]
+        if fallbacks:
+            return max(fallbacks, key=lambda v: v.width).image_url
+        return self.image_url
+
+    @property
+    def variants_dict(self):
+        grouped = {}
+        for v in self.variants.all():
+            if v.variant_type == 'desktop':
+                grouped.setdefault(v.format, []).append({
+                    'width': v.width,
+                    'height': v.height,
+                    'url': v.image_url,
+                    'size': v.file_size,
+                })
+        return grouped
+
+    @property
     def mobile_image_url(self):
         # Fallback to desktop image when a mobile-specific asset is not set.
         if self.mobile_image:
             return image_field_url(self.mobile_image)
         return self.image_url
+
+    @property
+    def mobile_fallback_url(self):
+        if not self.mobile_image:
+            return self.fallback_url
+        fallbacks = [v for v in self.variants.all() if v.variant_type == 'mobile' and v.format in ('jpeg', 'png')]
+        if fallbacks:
+            return max(fallbacks, key=lambda v: v.width).image_url
+        return self.mobile_image_url
+
+    @property
+    def mobile_variants_dict(self):
+        if not self.mobile_image:
+            return self.variants_dict
+        grouped = {}
+        for v in self.variants.all():
+            if v.variant_type == 'mobile':
+                grouped.setdefault(v.format, []).append({
+                    'width': v.width,
+                    'height': v.height,
+                    'url': v.image_url,
+                    'size': v.file_size,
+                })
+        return grouped
+
+    def save(self, *args, **kwargs):
+        is_new = self._state.adding
+        has_new_desktop = False
+        has_new_mobile = False
+        old_desktop_name = None
+        old_mobile_name = None
+        if is_new:
+            if self.image:
+                has_new_desktop = True
+            if self.mobile_image:
+                has_new_mobile = True
+        else:
+            orig = HeroSlider.objects.filter(pk=self.pk).values('image', 'mobile_image').first()
+            if orig:
+                if self.image and orig['image'] != self.image.name:
+                    has_new_desktop = True
+                    old_desktop_name = orig['image']
+                if self.mobile_image and orig['mobile_image'] != self.mobile_image.name:
+                    has_new_mobile = True
+                    old_mobile_name = orig['mobile_image']
+
+        super().save(*args, **kwargs)
+
+        if old_desktop_name or old_mobile_name:
+            try:
+                from django.core.files.storage import default_storage
+                if old_desktop_name:
+                    default_storage.delete(old_desktop_name)
+                if old_mobile_name:
+                    default_storage.delete(old_mobile_name)
+            except Exception:
+                pass
+
+        from .image_pipeline import ImagePipelineService
+        if has_new_desktop:
+            ImagePipelineService.enqueue_or_process(
+                self, image_field_name='image', folder_prefix='hero_sliders', variant_type='desktop'
+            )
+        if has_new_mobile:
+            ImagePipelineService.enqueue_or_process(
+                self, image_field_name='mobile_image', folder_prefix='hero_sliders/mobile', variant_type='mobile'
+            )
+
+    def delete(self, *args, **kwargs):
+        from .image_pipeline import ImagePipelineService
+        ImagePipelineService.cleanup_instance_images(self, image_field_name='image', variant_type='desktop')
+        ImagePipelineService.cleanup_instance_images(self, image_field_name='mobile_image', variant_type='mobile')
+        super().delete(*args, **kwargs)
+
+
+class HeroSliderVariant(models.Model):
+    """Generated responsive variant for hero slider images."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hero_slider = models.ForeignKey(HeroSlider, on_delete=models.CASCADE, related_name='variants')
+    variant_type = models.CharField(max_length=20, default='desktop')  # 'desktop' or 'mobile'
+    image = models.ImageField(upload_to='hero_sliders/variants/')
+    format = models.CharField(max_length=10)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    file_size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def image_url(self):
+        return image_field_url(self.image)
+
+    class Meta:
+        db_table = 'hero_slider_variants'
+        verbose_name = 'Hero Slider Variant'
+        verbose_name_plural = 'Hero Slider Variants'
+        unique_together = ('hero_slider', 'variant_type', 'format', 'width')
+        ordering = ['variant_type', 'width', 'format']
+
+    def __str__(self):
+        return f"{self.hero_slider} [{self.variant_type}] ({self.format} {self.width}w)"
 
 
 class InstagramPost(models.Model):
