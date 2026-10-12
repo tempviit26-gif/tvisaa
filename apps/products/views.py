@@ -54,7 +54,7 @@ def annotate_product_list(queryset):
     return queryset.annotate(
         annotated_min_price=Subquery(min_price_sq),
     ).prefetch_related(
-        Prefetch('images', queryset=ProductImage.objects.order_by('display_order')),
+        Prefetch('images', queryset=ProductImage.objects.prefetch_related('variants').order_by('display_order')),
     )
 
 

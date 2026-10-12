@@ -45,6 +45,8 @@ class ProductListSerializer(serializers.ModelSerializer):
     Using annotated fields avoids N+1 queries per product.
     """
     primary_image = serializers.SerializerMethodField()
+    primary_image_fallback = serializers.SerializerMethodField()
+    primary_image_variants = serializers.SerializerMethodField()
     min_price = serializers.SerializerMethodField()
     category_name = serializers.CharField(source='category.name', read_only=True)
     subcategory_name = serializers.CharField(source='subcategory.name', read_only=True, default=None)
@@ -52,22 +54,32 @@ class ProductListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = (
-            'id', 'name', 'base_price', 'min_price', 'discounted_price', 'discount_text', 'primary_image',
+            'id', 'name', 'base_price', 'min_price', 'discounted_price', 'discount_text',
+            'primary_image', 'primary_image_fallback', 'primary_image_variants',
             'category_name', 'subcategory_name', 'is_bestseller', 'is_quick_pick', 'is_new_arrival', 'created_at'
         )
 
-    def get_primary_image(self, obj):
-        # Prefer DB annotation (zero extra query); fall back to prefetch only if needed.
-        annotated = getattr(obj, 'annotated_primary_image', None)
-        if annotated is not None:
-            return annotated
-        # Fallback: use prefetched images cache if available
+    def _get_primary_image_obj(self, obj):
         if hasattr(obj, '_prefetched_objects_cache') and 'images' in obj._prefetched_objects_cache:
             images = obj._prefetched_objects_cache['images']
             primary = next((img for img in images if img.is_primary), None)
-            img = primary or (images[0] if images else None)
-            return img.image_url if img else ''
-        return ''
+            return primary or (images[0] if images else None)
+        return None
+
+    def get_primary_image(self, obj):
+        annotated = getattr(obj, 'annotated_primary_image', None)
+        if annotated is not None:
+            return annotated
+        img = self._get_primary_image_obj(obj)
+        return img.image_url if img else ''
+
+    def get_primary_image_fallback(self, obj):
+        img = self._get_primary_image_obj(obj)
+        return img.fallback_url if img else self.get_primary_image(obj)
+
+    def get_primary_image_variants(self, obj):
+        img = self._get_primary_image_obj(obj)
+        return img.variants_dict if img else {}
 
     def get_min_price(self, obj):
         # Prefer DB annotation; else fall back to base_price
