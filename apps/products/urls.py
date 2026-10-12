@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import admin_views
 
 urlpatterns = [
     # ── Aggregated homepage endpoint (replaces 5 round-trips) ──────────────
@@ -11,6 +12,8 @@ urlpatterns = [
     path('homepage/quick-picks/', views.QuickPicksListView.as_view(), name='quickpicks-list'),
     path('homepage/new-arrivals/', views.NewArrivalsListView.as_view(), name='new-arrivals'),
     # ── Product CRUD ────────────────────────────────────────────────────────
+    path('admin/', admin_views.AdminProductCreateUpdateView.as_view(), name='admin-product-create'),
+    path('admin/<uuid:pk>/', admin_views.AdminProductCreateUpdateView.as_view(), name='admin-product-update-delete'),
     path('', views.ProductListView.as_view(), name='product-list'),
     path('<uuid:pk>/', views.ProductDetailView.as_view(), name='product-detail'),
 ]
