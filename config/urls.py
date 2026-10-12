@@ -7,6 +7,7 @@ from .views import health_check
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/auth/', include('apps.users.urls')),
+    path('api/users/', include('apps.users.urls')),
     path('api/products/', include('apps.products.urls')),
     path('api/categories/', include('apps.products.category_urls')),
     path('api/subcategories/', include('apps.products.subcategory_urls')),
