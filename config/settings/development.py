@@ -36,6 +36,17 @@ else:
         }
     }
 
+# Use FileSystemStorage if AWS S3 is not configured in local development
+if not (config('AWS_ACCESS_KEY_ID', default='') and config('AWS_STORAGE_BUCKET_NAME', default='')):
+    STORAGES = {
+        "default": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+        },
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        },
+    }
+
 import sys
 if 'test' in sys.argv:
     # Disable cache during test runs to prevent cross-test cache leaks (e.g. category views)
