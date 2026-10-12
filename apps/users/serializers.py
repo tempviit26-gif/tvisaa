@@ -53,8 +53,8 @@ class UserLoginSerializer(serializers.Serializer):
 class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'name', 'email', 'phone', 'is_email_verified', 'created_at')
-        read_only_fields = ('id', 'email', 'is_email_verified', 'created_at')
+        fields = ('id', 'name', 'email', 'phone', 'is_email_verified', 'is_staff', 'is_superuser', 'created_at')
+        read_only_fields = ('id', 'email', 'is_email_verified', 'is_staff', 'is_superuser', 'created_at')
 
 
 class AddressSerializer(serializers.ModelSerializer):

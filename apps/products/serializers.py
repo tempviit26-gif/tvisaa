@@ -51,13 +51,19 @@ class ProductListSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source='category.name', read_only=True)
     subcategory_name = serializers.CharField(source='subcategory.name', read_only=True, default=None)
 
+    total_stock = serializers.SerializerMethodField()
+
     class Meta:
         model = Product
         fields = (
             'id', 'name', 'base_price', 'min_price', 'discounted_price', 'discount_text',
             'primary_image', 'primary_image_fallback', 'primary_image_variants',
-            'category_name', 'subcategory_name', 'is_bestseller', 'is_quick_pick', 'is_new_arrival', 'created_at'
+            'category_name', 'subcategory_name', 'is_active', 'is_bestseller', 'is_quick_pick', 'is_new_arrival',
+            'total_stock', 'created_at'
         )
+
+    def get_total_stock(self, obj):
+        return obj.total_stock
 
     def _get_primary_image_obj(self, obj):
         if hasattr(obj, '_prefetched_objects_cache') and 'images' in obj._prefetched_objects_cache:
