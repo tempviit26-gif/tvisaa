@@ -1,11 +1,15 @@
+import logging
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
+
+logger = logging.getLogger(__name__)
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.shortcuts import get_object_or_404
 from django.core.mail import send_mail
 from django.conf import settings
+from django.db import transaction
 from .models import User, Address, EmailVerificationOTP
 from .serializers import (
     UserRegistrationSerializer,
@@ -14,12 +18,14 @@ from .serializers import (
     AddressSerializer,
     VerifyOTPSerializer,
     ResendOTPSerializer,
+    GoogleLoginSerializer,
 )
 from .throttles import (
     LoginRateThrottle,
     RegisterRateThrottle,
     OTPVerifyRateThrottle,
     OTPResendRateThrottle,
+    GoogleLoginRateThrottle,
 )
 
 
@@ -130,6 +136,46 @@ class RegisterView(APIView):
         }, 'Registration successful. Please verify your email.', status_code=status.HTTP_201_CREATED)
 
 
+def merge_guest_cart_and_wishlist(user, guest_id):
+    """
+    Merge guest cart items into the authenticated user's cart and reassign
+    wishlist items to the user (without creating duplicate wishlist records).
+    """
+    if not guest_id:
+        return
+
+    from apps.cart.models import Cart
+    from apps.wishlist.models import Wishlist
+
+    with transaction.atomic():
+        # 1. Merge Cart
+        guest_cart = Cart.objects.filter(guest_id=guest_id).first()
+        if guest_cart:
+            user_cart, _ = Cart.objects.get_or_create(user=user)
+            # Move items from guest cart to user cart
+            for item in guest_cart.items.all():
+                existing = user_cart.items.filter(variant=item.variant).first()
+                if existing:
+                    existing.quantity += item.quantity
+                    existing.save()
+                else:
+                    item.cart = user_cart
+                    item.save()
+            guest_cart.delete()
+
+        # 2. Merge Wishlist (safely avoid duplicate products for user)
+        existing_product_ids = set(Wishlist.objects.filter(user=user).values_list('product_id', flat=True))
+        guest_wishlist_items = Wishlist.objects.filter(guest_id=guest_id)
+        for w_item in guest_wishlist_items:
+            if w_item.product_id in existing_product_ids:
+                w_item.delete()
+            else:
+                w_item.user = user
+                w_item.guest_id = None
+                w_item.save()
+                existing_product_ids.add(w_item.product_id)
+
+
 class VerifyOTPView(APIView):
     """POST /api/auth/verify-otp/ — Verify email with OTP code."""
     permission_classes = [AllowAny]
@@ -167,33 +213,7 @@ class VerifyOTPView(APIView):
         otp_obj.delete()
 
         # Merge guest cart and wishlist if any
-        guest_id = request.headers.get('X-Guest-ID')
-        if guest_id:
-            from apps.cart.models import Cart
-            from apps.wishlist.models import Wishlist
-            
-            # Merge Cart
-            guest_cart = Cart.objects.filter(guest_id=guest_id).first()
-            if guest_cart:
-                user_cart, created = Cart.objects.get_or_create(user=user)
-                if not created:
-                    # Move items from guest cart to user cart
-                    for item in guest_cart.items.all():
-                        existing = user_cart.items.filter(variant=item.variant).first()
-                        if existing:
-                            existing.quantity += item.quantity
-                            existing.save()
-                        else:
-                            item.cart = user_cart
-                            item.save()
-                    guest_cart.delete()
-                else:
-                    guest_cart.user = user
-                    guest_cart.guest_id = None
-                    guest_cart.save()
-            
-            # Merge Wishlist
-            Wishlist.objects.filter(guest_id=guest_id).update(user=user, guest_id=None)
+        merge_guest_cart_and_wishlist(user, request.headers.get('X-Guest-ID'))
 
         # Generate JWT tokens so the user is auto-logged-in
         refresh = RefreshToken.for_user(user)
@@ -247,33 +267,7 @@ class LoginView(APIView):
         user = serializer.validated_data['user']
 
         # Merge guest cart and wishlist if any
-        guest_id = request.headers.get('X-Guest-ID')
-        if guest_id:
-            from apps.cart.models import Cart
-            from apps.wishlist.models import Wishlist
-            
-            # Merge Cart
-            guest_cart = Cart.objects.filter(guest_id=guest_id).first()
-            if guest_cart:
-                user_cart, created = Cart.objects.get_or_create(user=user)
-                if not created:
-                    # Move items from guest cart to user cart
-                    for item in guest_cart.items.all():
-                        existing = user_cart.items.filter(variant=item.variant).first()
-                        if existing:
-                            existing.quantity += item.quantity
-                            existing.save()
-                        else:
-                            item.cart = user_cart
-                            item.save()
-                    guest_cart.delete()
-                else:
-                    guest_cart.user = user
-                    guest_cart.guest_id = None
-                    guest_cart.save()
-            
-            # Merge Wishlist
-            Wishlist.objects.filter(guest_id=guest_id).update(user=user, guest_id=None)
+        merge_guest_cart_and_wishlist(user, request.headers.get('X-Guest-ID'))
 
         refresh = RefreshToken.for_user(user)
 
@@ -284,6 +278,63 @@ class LoginView(APIView):
                 'refresh': str(refresh),
             }
         }, 'Login successful')
+
+
+class GoogleLoginView(APIView):
+    """
+    POST /api/auth/google/ — Authenticate or register with Google OAuth ID token.
+    Uses dedicated GoogleLoginRateThrottle ('google_login' scope) for NextAuth requests.
+    """
+    permission_classes = [AllowAny]
+    throttle_classes = [GoogleLoginRateThrottle]
+
+    def post(self, request):
+        serializer = GoogleLoginSerializer(data=request.data)
+        if not serializer.is_valid():
+            logger.warning("Google login validation failed: %s", serializer.errors)
+            return api_error('Google authentication failed', serializer.errors, status.HTTP_400_BAD_REQUEST)
+
+        email = serializer.validated_data['email']
+        name = serializer.validated_data['name']
+
+        user = User.objects.filter(email=email).first()
+
+        if user:
+            # Existing user checks
+            if not user.is_active and user.is_email_verified:
+                return api_error('Account is disabled.', status_code=status.HTTP_403_FORBIDDEN)
+
+            if not user.is_email_verified:
+                # User registered previously but never verified (or was pre-registered)
+                user.is_email_verified = True
+                user.is_active = True
+                user.set_unusable_password()
+                user.save()
+                # Clear any pending OTPs
+                EmailVerificationOTP.objects.filter(user=user).delete()
+        else:
+            # Create new user
+            user = User(
+                email=email,
+                name=name,
+                is_active=True,
+                is_email_verified=True,
+            )
+            user.set_unusable_password()
+            user.save()
+
+        # Merge guest cart and wishlist if guest ID provided
+        merge_guest_cart_and_wishlist(user, request.headers.get('X-Guest-ID'))
+
+        refresh = RefreshToken.for_user(user)
+
+        return api_response({
+            'user': UserProfileSerializer(user).data,
+            'tokens': {
+                'access': str(refresh.access_token),
+                'refresh': str(refresh),
+            }
+        }, 'Google login successful')
 
 
 class RefreshTokenView(APIView):
@@ -368,3 +419,26 @@ class SetDefaultAddressView(APIView):
         address.is_default = True
         address.save()
         return api_response(AddressSerializer(address).data, 'Default address updated')
+
+
+class MergeGuestView(APIView):
+    """
+    POST /api/auth/merge-guest/ — Explicitly merge guest cart and wishlist
+    items for an authenticated user after OAuth redirect.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        guest_id = request.headers.get('X-Guest-ID') or request.data.get('guest_id')
+        if not guest_id:
+            return api_error('guest_id is required', status_code=status.HTTP_400_BAD_REQUEST)
+
+        # Validate that guest_id is a valid UUID
+        import uuid
+        try:
+            uuid.UUID(str(guest_id).strip())
+        except (ValueError, AttributeError):
+            return api_error('Invalid guest_id format. Must be a valid UUID.', status_code=status.HTTP_400_BAD_REQUEST)
+
+        merge_guest_cart_and_wishlist(request.user, str(guest_id).strip())
+        return api_response(message='Guest data merged successfully')

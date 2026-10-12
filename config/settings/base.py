@@ -197,6 +197,7 @@ REST_FRAMEWORK = {
         'user': '300/minute',          # Authenticated general traffic
         # ── Sensitive auth endpoints ──────────────────────────────────
         'login': '5/minute',           # Brute-force protection for login
+        'google_login': '30/minute',    # Rate limit for NextAuth Google auth exchanges
         'register': '5/minute',        # Spam-account creation protection
         'otp_verify': '10/minute',     # OTP guessing protection
         'otp_resend': '3/minute',      # OTP resend abuse protection
@@ -218,6 +219,11 @@ SIMPLE_JWT = {
     'USER_ID_FIELD': 'id',
     'USER_ID_CLAIM': 'user_id',
 }
+
+# ──────────────────────────────────────────────
+# Google OAuth
+# ──────────────────────────────────────────────
+GOOGLE_CLIENT_ID = config('GOOGLE_CLIENT_ID', default='')
 
 # ──────────────────────────────────────────────
 # CORS

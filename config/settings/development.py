@@ -36,8 +36,31 @@ else:
         }
     }
 
-CACHES = {
-    'default': {
-        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+import sys
+if 'test' in sys.argv:
+    # Disable cache during test runs to prevent cross-test cache leaks (e.g. category views)
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
+        }
     }
-}
+    # Execute revalidation tasks synchronously in tests to eliminate race conditions
+    import concurrent.futures
+    class _SyncExecutor:
+        def __init__(self, *args, **kwargs):
+            pass
+        def submit(self, fn, *args, **kwargs):
+            fn(*args, **kwargs)
+            class _Future:
+                def result(self):
+                    return None
+                def done(self):
+                    return True
+            return _Future()
+    concurrent.futures.ThreadPoolExecutor = _SyncExecutor
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        }
+    }

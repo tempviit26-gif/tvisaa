@@ -20,6 +20,7 @@ media/
 venv/
 env/
 .venv/
+node_modules/
 .virtual-env/
 
 # ──── IDE ────
@@ -62,3 +63,8 @@ htmlcov/
 /skills
 /.claude
 
+/graphify-out/cache
+google-oauth*.json
+client_secret*.json
+
+/graphify-out

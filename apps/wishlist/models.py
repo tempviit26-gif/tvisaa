@@ -21,4 +21,5 @@ class Wishlist(models.Model):
         ordering = ['-added_at']
 
     def __str__(self):
-        return f'{self.user.name} ♥ {self.product.name}'
+        owner = self.user.name if self.user else f'Guest ({self.guest_id})'
+        return f'{owner} ♥ {self.product.name}'

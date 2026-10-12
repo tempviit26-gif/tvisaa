@@ -1,6 +1,9 @@
+import logging
 from rest_framework import serializers
 from django.contrib.auth import authenticate
 from .models import User, Address
+
+logger = logging.getLogger(__name__)
 
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
@@ -72,3 +75,52 @@ class VerifyOTPSerializer(serializers.Serializer):
 
 class ResendOTPSerializer(serializers.Serializer):
     email = serializers.EmailField()
+
+
+class GoogleLoginSerializer(serializers.Serializer):
+    """Validates Google OAuth id_token and extracts verified claims."""
+    id_token = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        from google.oauth2 import id_token
+        from google.auth.transport import requests as google_requests
+        from django.conf import settings
+
+        client_id = getattr(settings, 'GOOGLE_CLIENT_ID', '')
+        if not client_id:
+            raise serializers.ValidationError({'id_token': 'Google OAuth is not configured on the server.'})
+
+        token_str = attrs.get('id_token')
+        try:
+            id_info = id_token.verify_oauth2_token(
+                token_str,
+                google_requests.Request(),
+                audience=client_id,
+                clock_skew_in_seconds=10,
+            )
+        except ValueError as e:
+            logger.warning("Google ID token verification failed (ValueError): %s", e)
+            raise serializers.ValidationError({'id_token': 'Invalid or expired Google ID token.'})
+        except Exception as e:
+            logger.error("Google ID token verification failed (Exception): %s", e)
+            raise serializers.ValidationError({'id_token': 'Failed to verify Google token.'})
+
+        if id_info.get('iss') not in ['accounts.google.com', 'https://accounts.google.com']:
+            raise serializers.ValidationError({'id_token': 'Invalid Google token issuer.'})
+
+        if not id_info.get('email_verified'):
+            raise serializers.ValidationError({'id_token': 'Google account email is not verified.'})
+
+        email = id_info.get('email', '').strip().lower()
+        if not email:
+            raise serializers.ValidationError({'id_token': 'Google token does not contain an email address.'})
+
+        name = id_info.get('name', '').strip()
+        if not name:
+            name = email.split('@')[0]
+
+        attrs['email'] = email
+        attrs['name'] = name
+        attrs['google_claims'] = id_info
+        return attrs
+

@@ -35,3 +35,27 @@ class OTPResendRateThrottle(ScopedRateThrottle):
     Prevents email/SMS bombing via the resend endpoint.
     """
     scope = 'otp_resend'
+
+
+class GoogleLoginRateThrottle(ScopedRateThrottle):
+    """
+    Rate throttle for NextAuth server-to-server Google OAuth token exchange.
+    Dedicated 'google_login' scope prevents sharing the 5/min login credential bucket.
+    """
+    scope = 'google_login'
+
+    def allow_request(self, request, view):
+        # Allow checking either class-level scope or view throttle_scope
+        self.scope = getattr(view, self.scope_attr, None) or self.scope
+        if not self.scope:
+            return True
+
+        from rest_framework.settings import api_settings
+        # Refresh THROTTLE_RATES from settings dynamically if not found
+        rates = getattr(self, 'THROTTLE_RATES', {}) or api_settings.DEFAULT_THROTTLE_RATES
+        if self.scope not in rates:
+            return True
+        self.rate = rates[self.scope]
+        self.num_requests, self.duration = self.parse_rate(self.rate)
+        return super(ScopedRateThrottle, self).allow_request(request, view)
+
