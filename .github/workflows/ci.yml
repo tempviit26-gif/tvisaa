@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [staging, main]
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+            frontend:
+              - 'frontend/**'
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Check pending or conflicting migrations
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.development
+          SECRET_KEY: ci-test-secret-key-minimum-32-bytes-long
+        run: python manage.py makemigrations --check --dry-run
+      - name: Run Django production deploy check
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.production
+          SECRET_KEY: ci-prod-check-secret-key-minimum-32-bytes-long
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci_check
+          ALLOWED_HOSTS: localhost,127.0.0.1,api.tvisaa.com
+          CSRF_TRUSTED_ORIGINS: https://api.tvisaa.com
+        run: python manage.py check --deploy --fail-level ERROR
+      - name: Run Django test suite
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.development
+          SECRET_KEY: ci-test-secret-key-minimum-32-bytes-long
+        run: python manage.py test
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run ESLint
+        run: npm run lint
+      - name: Verify Next.js production build
+        env:
+          NEXTAUTH_URL: http://localhost:3000
+          NEXTAUTH_SECRET: ci-build-secret
+          NEXT_PUBLIC_API_URL: http://localhost:8000/api
+          NEXT_PUBLIC_WHATSAPP_NUMBER: '910000000000'
+          REVALIDATION_SECRET: ci-reval-secret
+        run: npm run build
+
+  ci-gate:
+    needs: [changes, backend, frontend]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate CI results
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+        run: |
+          echo "changes=${CHANGES_RESULT} backend=${BACKEND_RESULT} frontend=${FRONTEND_RESULT}"
+          if [[ "$CHANGES_RESULT" != "success" ]]; then
+            echo "Path filter job failed."
+            exit 1
+          fi
+          for res in "$BACKEND_RESULT" "$FRONTEND_RESULT"; do
+            if [[ "$res" != "success" && "$res" != "skipped" ]]; then
+              echo "A CI job did not pass ($res)."
+              exit 1
+            fi
+          done

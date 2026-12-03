@@ -17,6 +17,7 @@ media/
 .env.local
 .env.*.local
 .env.*
+!.env.example
 venv/
 env/
 .venv/
@@ -38,11 +39,6 @@ desktop.ini
 # ──── Static (collected) ────
 staticfiles/
 static_collected/
-
-# ──── Git ────
-.git/
-.gitignore
-.gitattributes
 
 # ──── Docker ────
 Dockerfile

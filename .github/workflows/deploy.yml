@@ -1,0 +1,316 @@
+name: Deploy
+
+on:
+  push:
+    branches: [staging, main]
+  workflow_dispatch:
+    inputs:
+      deploy_backend:
+        description: Deploy backend
+        type: boolean
+        default: true
+      deploy_frontend:
+        description: Deploy frontend
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.resolve.outputs.backend }}
+      frontend: ${{ steps.resolve.outputs.frontend }}
+      env_name: ${{ steps.resolve.outputs.env_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+            frontend:
+              - 'frontend/**'
+      - id: resolve
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BACKEND: ${{ inputs.deploy_backend }}
+          INPUT_FRONTEND: ${{ inputs.deploy_frontend }}
+          FILTER_BACKEND: ${{ steps.filter.outputs.backend }}
+          FILTER_FRONTEND: ${{ steps.filter.outputs.frontend }}
+        run: |
+          if [[ "$REF_NAME" == "main" ]]; then
+            echo "env_name=production" >> "$GITHUB_OUTPUT"
+          elif [[ "$REF_NAME" == "staging" ]]; then
+            echo "env_name=staging" >> "$GITHUB_OUTPUT"
+          else
+            echo "Deploys are only allowed from staging or main branches (got: $REF_NAME)."
+            exit 1
+          fi
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "backend=${INPUT_BACKEND}" >> "$GITHUB_OUTPUT"
+            echo "frontend=${INPUT_FRONTEND}" >> "$GITHUB_OUTPUT"
+          else
+            echo "backend=${FILTER_BACKEND}" >> "$GITHUB_OUTPUT"
+            echo "frontend=${FILTER_FRONTEND}" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy-backend:
+    needs: [verify, changes]
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ needs.changes.outputs.env_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package backend release
+        run: |
+          tar -czf backend-release.tar.gz \
+            --exclude='.venv' --exclude='__pycache__' --exclude='*.pyc' \
+            --exclude='.env*' --exclude='db.sqlite3' --exclude='media' \
+            --exclude='staticfiles' --exclude='.git' \
+            -C backend .
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [[ -n "$SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts
+          fi
+
+      - name: Upload backend release
+        env:
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          scp -i ~/.ssh/deploy_key backend-release.tar.gz "${SERVER_USER}@${SERVER_HOST}:/tmp/backend-${GIT_SHA}.tar.gz"
+
+      - name: Deploy backend with backup & rollback
+        env:
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "${SERVER_USER}@${SERVER_HOST}" "GIT_SHA='${GIT_SHA}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          BASE="/var/www/tvisaa/backend"
+          REL_ID="${GIT_SHA}_$(date +%Y%m%d%H%M%S)"
+          REL="$BASE/releases/$REL_ID"
+          PREV="$(readlink -f "$BASE/current" || true)"
+
+          mkdir -p "$REL" "$BASE/shared/backups" "$BASE/shared/media" "$BASE/shared/venvs"
+          tar -xzf "/tmp/backend-${GIT_SHA}.tar.gz" -C "$REL"
+          rm -f "/tmp/backend-${GIT_SHA}.tar.gz"
+
+          ln -sfn "$BASE/shared/.env" "$REL/.env"
+          ln -sfn "$BASE/shared/media" "$REL/media"
+
+          # Versioned Python virtualenv keyed by requirements.txt hash (safe rollback)
+          REQ_HASH=$(sha256sum "$REL/requirements.txt" | awk '{print substr($1,1,16)}')
+          VENV_DIR="$BASE/shared/venvs/$REQ_HASH"
+          if [[ ! -x "$VENV_DIR/bin/python" ]]; then
+            python3.11 -m venv "$VENV_DIR"
+            "$VENV_DIR/bin/pip" install --upgrade pip
+            "$VENV_DIR/bin/pip" install --no-cache-dir -r "$REL/requirements.txt"
+          fi
+          ln -sfn "$VENV_DIR" "$REL/.venv"
+
+          # Pre-migration PostgreSQL backup using decouple (safe with spaces/special chars in .env)
+          DB_URL=$(cd "$REL" && "$VENV_DIR/bin/python" -c "from decouple import config; print(config('RDS_DATABASE_URL', default=config('DATABASE_URL', default='')))")
+          if [[ -n "$DB_URL" && "$DB_URL" == postgresql* ]]; then
+            BACKUP_FILE="$BASE/shared/backups/pre_${REL_ID}.sql.gz"
+            TMP_SQL="$BASE/shared/backups/pre_${REL_ID}.sql"
+            pg_dump "$DB_URL" -f "$TMP_SQL"
+            gzip "$TMP_SQL"
+            ls -1t "$BASE/shared/backups/"pre_*.sql.gz 2>/dev/null | tail -n +11 | xargs -r rm -f
+          fi
+
+          export DJANGO_SETTINGS_MODULE=config.settings.production
+          (cd "$REL" && "$VENV_DIR/bin/python" manage.py migrate --noinput)
+          (cd "$REL" && "$VENV_DIR/bin/python" manage.py collectstatic --noinput)
+
+          ln -sfn "$REL" "$BASE/current"
+          sudo -n systemctl restart tvisaa-backend tvisaa-qcluster
+
+          HEALTHY=0
+          for i in $(seq 1 15); do
+            CODE=$(curl -sS -H "X-Forwarded-Proto: https" -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/health/ || echo "000")
+            if [[ "$CODE" == "200" ]] && sudo -n systemctl is-active --quiet tvisaa-backend && sudo -n systemctl is-active --quiet tvisaa-qcluster; then
+              HEALTHY=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [[ "$HEALTHY" -eq 1 ]]; then
+            echo "Backend healthy on release $REL_ID"
+            ls -1dt "$BASE/releases/"* | tail -n +4 | xargs -r rm -rf
+            # Prune unused venvs keeping currently referenced + latest 3
+            KEEP_VENVS=$(for d in "$BASE/releases/"*; do readlink -f "$d/.venv" 2>/dev/null || true; done | sort -u)
+            for v in "$BASE/shared/venvs/"*; do
+              if ! echo "$KEEP_VENVS" | grep -qxF "$v"; then
+                rm -rf "$v"
+              fi
+            done
+            exit 0
+          fi
+
+          echo "Backend health check failed! Rolling back..."
+          if [[ -n "$PREV" && -d "$PREV" && "$PREV" != "$REL" ]]; then
+            ln -sfn "$PREV" "$BASE/current"
+            sudo -n systemctl restart tvisaa-backend tvisaa-qcluster
+          fi
+          rm -rf "$REL"
+          exit 1
+          REMOTE
+
+  deploy-frontend:
+    needs: [verify, changes, deploy-backend]
+    if: |
+      always() &&
+      needs.verify.result == 'success' &&
+      needs.changes.outputs.frontend == 'true' &&
+      (needs.deploy-backend.result == 'success' || needs.deploy-backend.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: ${{ needs.changes.outputs.env_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required build-time variables
+        env:
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXTAUTH_URL: ${{ vars.NEXTAUTH_URL }}
+        run: |
+          if [[ -z "$NEXT_PUBLIC_API_URL" || -z "$NEXTAUTH_URL" ]]; then
+            echo "Missing required GitHub Environment variables: NEXT_PUBLIC_API_URL and NEXTAUTH_URL must be set."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install & build Next.js in CI
+        working-directory: frontend
+        env:
+          NEXTAUTH_URL: ${{ vars.NEXTAUTH_URL }}
+          NEXTAUTH_SECRET: ci-build-placeholder-overridden-at-runtime
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_WHATSAPP_NUMBER: ${{ vars.NEXT_PUBLIC_WHATSAPP_NUMBER }}
+          NEXT_PUBLIC_CLOUDFRONT_DOMAIN: ${{ vars.NEXT_PUBLIC_CLOUDFRONT_DOMAIN }}
+          REVALIDATION_SECRET: ci-build-placeholder-overridden-at-runtime
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package prebuilt Next.js release
+        run: |
+          tar -czf frontend-release.tar.gz \
+            -C frontend .next public package.json package-lock.json next.config.js middleware.js
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [[ -n "$SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts
+          fi
+
+      - name: Upload frontend release
+        env:
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          scp -i ~/.ssh/deploy_key frontend-release.tar.gz "${SERVER_USER}@${SERVER_HOST}:/tmp/frontend-${GIT_SHA}.tar.gz"
+
+      - name: Deploy frontend with rollback
+        env:
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "${SERVER_USER}@${SERVER_HOST}" "GIT_SHA='${GIT_SHA}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          BASE="/var/www/tvisaa/frontend"
+          REL_ID="${GIT_SHA}_$(date +%Y%m%d%H%M%S)"
+          REL="$BASE/releases/$REL_ID"
+          PREV="$(readlink -f "$BASE/current" || true)"
+
+          mkdir -p "$REL" "$BASE/shared/node_modules_cache"
+          tar -xzf "/tmp/frontend-${GIT_SHA}.tar.gz" -C "$REL"
+          rm -f "/tmp/frontend-${GIT_SHA}.tar.gz"
+
+          ln -sfn "$BASE/shared/.env.local" "$REL/.env.local"
+
+          # Versioned prod node_modules keyed by package-lock.json hash (zero live rm crash window)
+          LOCK_HASH=$(sha256sum "$REL/package-lock.json" | awk '{print substr($1,1,16)}')
+          NM_DIR="$BASE/shared/node_modules_cache/$LOCK_HASH"
+          if [[ ! -d "$NM_DIR/node_modules" ]]; then
+            mkdir -p "$NM_DIR"
+            cp "$REL/package.json" "$REL/package-lock.json" "$NM_DIR/"
+            (cd "$NM_DIR" && npm ci --omit=dev --no-audit --no-fund)
+          fi
+          ln -sfn "$NM_DIR/node_modules" "$REL/node_modules"
+
+          ln -sfn "$REL" "$BASE/current"
+          sudo -n systemctl restart tvisaa-frontend
+
+          HEALTHY=0
+          for i in $(seq 1 15); do
+            CODE=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/ || echo "000")
+            if [[ "$CODE" == "200" ]] && sudo -n systemctl is-active --quiet tvisaa-frontend; then
+              HEALTHY=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [[ "$HEALTHY" -eq 1 ]]; then
+            echo "Frontend healthy on release $REL_ID"
+            ls -1dt "$BASE/releases/"* | tail -n +4 | xargs -r rm -rf
+            KEEP_NM=$(for d in "$BASE/releases/"*; do dirname "$(readlink -f "$d/node_modules" 2>/dev/null || true)" 2>/dev/null || true; done | sort -u)
+            for c in "$BASE/shared/node_modules_cache/"*; do
+              if ! echo "$KEEP_NM" | grep -qxF "$c"; then
+                rm -rf "$c"
+              fi
+            done
+            exit 0
+          fi
+
+          echo "Frontend health check failed! Rolling back..."
+          if [[ -n "$PREV" && -d "$PREV" && "$PREV" != "$REL" ]]; then
+            ln -sfn "$PREV" "$BASE/current"
+            sudo -n systemctl restart tvisaa-frontend
+          fi
+          rm -rf "$REL"
+          exit 1
+          REMOTE

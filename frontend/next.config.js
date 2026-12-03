@@ -1,15 +1,34 @@
 /** @type {import('next').NextConfig} */
-const imageHostname = 'd2se6r6dnwrhhc.cloudfront.net';
+const imageHostname = process.env.NEXT_PUBLIC_CLOUDFRONT_DOMAIN || 'd2se6r6dnwrhhc.cloudfront.net';
+
+const remotePatterns = [
+  {
+    protocol: 'https',
+    hostname: imageHostname,
+    pathname: '/**',
+  },
+];
+
+// Automatically allow media served by the configured backend API host
+if (process.env.NEXT_PUBLIC_API_URL) {
+  try {
+    const parsed = new URL(process.env.NEXT_PUBLIC_API_URL);
+    if (parsed.hostname && parsed.hostname !== imageHostname) {
+      remotePatterns.push({
+        protocol: parsed.protocol.replace(':', ''),
+        hostname: parsed.hostname,
+        ...(parsed.port ? { port: parsed.port } : {}),
+        pathname: '/**',
+      });
+    }
+  } catch {
+    // Ignore malformed build-time URL; Next.js build lint will surface invalid env config
+  }
+}
 
 const nextConfig = {
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: imageHostname,
-        pathname: '/**',
-      },
-    ],
+    remotePatterns,
   },
   async headers() {
     return [
