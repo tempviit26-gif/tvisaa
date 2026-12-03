@@ -16,7 +16,6 @@ Django==5.0.6
 django-anymail==11.1
 django-cors-headers==4.3.1
 django-filter==24.2
-django-jazzmin==3.0.0
 django-q2==1.10.0
 django-ratelimit==4.1.0
 django-storages==1.14.4

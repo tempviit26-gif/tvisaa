@@ -1,0 +1,117 @@
+{% load i18n static %}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0" />
+  <title>Login | Lumière Jewels Admin</title>
+
+  <!-- Favicon -->
+  <link rel="shortcut icon" type="image/x-icon" href="{% static 'img/favicon/favicon.ico' %}" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Materio Core CSS -->
+  <link rel="stylesheet" href="{% static 'vendor/css/core.css' %}" />
+  <link rel="stylesheet" href="{% static 'css/demo.css' %}" />
+
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #f4f5fa;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow-x: hidden;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border: 0;
+      border-radius: 12px;
+      box-shadow: 0 4px 24px 0 rgba(75, 70, 92, 0.12);
+      z-index: 10;
+    }
+    .btn-primary {
+      background-color: #8C57FF;
+      border-color: #8C57FF;
+      font-weight: 600;
+      padding: 0.65rem 1.25rem;
+      border-radius: 6px;
+    }
+    .btn-primary:hover, .btn-primary:focus {
+      background-color: #7e4ee6;
+      border-color: #7e4ee6;
+    }
+    .form-control:focus {
+      border-color: #8C57FF;
+      box-shadow: 0 0 0 0.2rem rgba(140, 87, 255, 0.15);
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Background Decorations from Materio -->
+  <img src="{% static 'img/illustrations/tree-3.png' %}" class="position-absolute bottom-0 start-0 d-none d-lg-block" width="220" alt="tree" style="z-index:1; opacity:0.8;" />
+  <img src="{% static 'img/illustrations/auth-basic-mask-light.png' %}" class="position-absolute bottom-0 end-0 d-none d-lg-block" width="380" alt="bg-mask" style="z-index:1; opacity:0.5;" />
+  <img src="{% static 'img/illustrations/tree.png' %}" class="position-absolute bottom-0 end-0 d-none d-lg-block" width="180" alt="tree" style="z-index:1; opacity:0.8;" />
+
+  <div class="auth-card p-4 p-sm-5 my-5">
+    <!-- Brand Header -->
+    <div class="text-center mb-4">
+      <div class="d-inline-flex align-items-center justify-content-center mb-2" style="width: 48px; height: 48px; border-radius: 10px; background: linear-gradient(135deg, #8C57FF, #6A35DB); color:#fff; font-size: 1.5rem; box-shadow:0 3px 10px rgba(140,87,255,0.4);">
+        💎
+      </div>
+      <h4 class="fw-bold text-dark mb-1">Lumière Jewels</h4>
+      <p class="text-muted small">Please sign-in to access the admin portal</p>
+    </div>
+
+    {% if form.errors and not form.non_field_errors %}
+    <div class="alert alert-danger py-2 px-3 small" role="alert">
+      Please correct the errors below.
+    </div>
+    {% endif %}
+
+    {% if form.non_field_errors %}
+    {% for error in form.non_field_errors %}
+    <div class="alert alert-danger py-2 px-3 small" role="alert">
+      {{ error }}
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- Login Form -->
+    <form action="{{ app_path }}" method="post" id="login-form">
+      {% csrf_token %}
+
+      <div class="mb-3">
+        <label for="id_username" class="form-label text-muted small fw-semibold">Username or Email</label>
+        <input type="text" class="form-control" name="username" id="id_username" placeholder="admin@example.com" autofocus required />
+      </div>
+
+      <div class="mb-4">
+        <label for="id_password" class="form-label text-muted small fw-semibold">Password</label>
+        <input type="password" class="form-control" name="password" id="id_password" placeholder="••••••••" required />
+      </div>
+
+      <input type="hidden" name="next" value="{{ next }}" />
+
+      <button type="submit" class="btn btn-primary w-100 shadow-sm">
+        Sign In &rarr;
+      </button>
+    </form>
+
+    <div class="text-center mt-4 pt-2 border-top">
+      <small class="text-muted">
+        Lumière Jewels E-Commerce &bull; Powered by Materio
+      </small>
+    </div>
+  </div>
+</body>
+</html>

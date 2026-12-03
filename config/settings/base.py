@@ -23,7 +23,6 @@ STORE_NAME = 'Lumière Jewels'
 # Application definition
 # ──────────────────────────────────────────────
 DJANGO_APPS = [
-    'jazzmin',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -126,6 +125,9 @@ USE_TZ = True
 # ──────────────────────────────────────────────
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_DIRS = [
+    BASE_DIR / 'static',
+]
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
@@ -288,38 +290,11 @@ FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:3000')
 REVALIDATION_SECRET = config('REVALIDATION_SECRET', default='')
 
 # ──────────────────────────────────────────────
-# Jazzmin Admin Theme
+# Materio Admin Dashboard Settings
 # ──────────────────────────────────────────────
-JAZZMIN_SETTINGS = {
-    'site_title': 'Lumière Jewels Admin',
-    'site_header': 'Lumière Jewels',
-    'site_brand': 'Lumière Jewels',
-    'welcome_sign': 'Welcome to Lumière Jewels Admin',
-    'copyright': 'Lumière Jewels',
-    'search_model': ['users.User', 'products.Product', 'orders.Order'],
-    'topmenu_links': [
-        {'name': 'Home', 'url': 'admin:index', 'permissions': ['auth.view_user']},
-        {'name': 'View Site', 'url': '/', 'new_window': True},
-    ],
-    'show_sidebar': True,
-    'navigation_expanded': True,
-    'icons': {
-        'auth': 'fas fa-users-cog',
-        'users.User': 'fas fa-user',
-        'products.Product': 'fas fa-gem',
-        'products.Category': 'fas fa-tags',
-        'orders.Order': 'fas fa-shopping-cart',
-        'cart.Cart': 'fas fa-shopping-basket',
-        'wishlist.Wishlist': 'fas fa-heart',
-    },
-    'default_icon_parents': 'fas fa-chevron-circle-right',
-    'default_icon_children': 'fas fa-circle',
-    'related_modal_active': True,
-    'use_google_fonts_cdn': True,
-    'changeform_format': 'horizontal_tabs',
-}
-
-JAZZMIN_UI_TWEAKS = {
-    'theme': 'darkly',
-    'dark_mode_theme': 'darkly',
+THEME_VARIABLES = {
+    'template_name': 'Lumière Jewels',
+    'template_suffix': 'Admin Portal',
+    'template_version': '3.0.0',
+    'template_description': 'Luxury jewelry management dashboard built with Materio Bootstrap 5',
 }

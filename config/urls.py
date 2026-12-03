@@ -3,6 +3,9 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from .views import health_check
+from .admin_context import patch_admin_site
+
+patch_admin_site()
 
 urlpatterns = [
     path('admin/', admin.site.urls),

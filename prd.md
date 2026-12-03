@@ -14,7 +14,7 @@
 - **Media & Assets**: AWS S3 with CloudFront CDN integration
 - **Payments**: Razorpay SDK with signature verification and webhook listeners
 - **Communications**: Twilio WhatsApp API & Resend API for order notifications and transactional alerts
-- **Admin**: Django Admin enhanced with Jazzmin dark theme
+- **Admin**: Django Admin enhanced with Materio Bootstrap 5 Admin Template (v3.0.0) with real-time commerce analytics and responsive dashboard
 
 ---
 
