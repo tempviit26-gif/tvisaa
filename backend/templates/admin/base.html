@@ -1,0 +1,388 @@
+{% load i18n static %}
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE|default:'en-us' }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}" class="layout-menu-fixed" data-bs-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0" />
+  <title>{% block title %}{% endblock %}</title>
+
+  <!-- Favicon -->
+  <link rel="shortcut icon" type="image/x-icon" href="{% static 'img/favicon/favicon.ico' %}" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Materio Icons -->
+  <link rel="stylesheet" href="{% static 'vendor/fonts/iconify-icons.css' %}" />
+
+  <!-- Materio Vendor CSS -->
+  <link rel="stylesheet" href="{% static 'vendor/libs/node-waves/node-waves.css' %}" />
+  <link rel="stylesheet" href="{% static 'vendor/libs/perfect-scrollbar/perfect-scrollbar.css' %}" />
+
+  <!-- Materio Core CSS -->
+  <link rel="stylesheet" href="{% static 'vendor/css/core.css' %}" />
+  <link rel="stylesheet" href="{% static 'css/demo.css' %}" />
+
+  <style>
+    :root {
+      --bs-primary: #8C57FF;
+      --bs-primary-rgb: 140, 87, 255;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #f4f5fa;
+      color: #4b465c;
+    }
+    .layout-wrapper {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+    }
+    .layout-menu {
+      width: 260px !important;
+      min-width: 260px !important;
+      max-width: 260px !important;
+      background: #ffffff !important;
+      box-shadow: 0 4px 18px 0 rgba(0, 0, 0, 0.05);
+      z-index: 1000;
+      display: flex !important;
+      flex-direction: column !important;
+      flex-shrink: 0 !important;
+    }
+    .layout-menu .menu-inner,
+    .layout-menu.menu-vertical .menu-inner {
+      display: flex !important;
+      flex-direction: column !important;
+      flex-wrap: nowrap !important;
+      width: 100% !important;
+      list-style: none !important;
+      padding: 0.5rem 0.75rem !important;
+      margin: 0 !important;
+      flex-grow: 1;
+      overflow-y: auto;
+    }
+    .layout-menu .menu-item,
+    .layout-menu.menu-vertical .menu-inner > .menu-item {
+      display: block !important;
+      width: 100% !important;
+      margin-bottom: 0.25rem !important;
+      float: none !important;
+      clear: both !important;
+    }
+    .layout-menu .menu-header,
+    .layout-menu.menu-vertical .menu-inner > .menu-header {
+      display: block !important;
+      width: 100% !important;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #a1acb8;
+      font-weight: 600;
+      padding: 1rem 0.75rem 0.35rem !important;
+      float: none !important;
+      clear: both !important;
+    }
+    .layout-menu .menu-link,
+    .layout-menu.menu-vertical .menu-inner > .menu-item .menu-link {
+      display: flex !important;
+      align-items: center !important;
+      width: 100% !important;
+      gap: 0.75rem !important;
+      padding: 0.625rem 0.875rem !important;
+      border-radius: 6px;
+      color: #5d596c;
+      text-decoration: none;
+      font-size: 0.9375rem;
+      font-weight: 500;
+      transition: all 0.15s ease-in-out;
+    }
+    .layout-menu .menu-link:hover,
+    .layout-menu.menu-vertical .menu-inner > .menu-item .menu-link:hover {
+      background-color: rgba(140, 87, 255, 0.08) !important;
+      color: #8C57FF !important;
+    }
+    .layout-menu .menu-item.active > .menu-link,
+    .layout-menu.menu-vertical .menu-inner > .menu-item.active > .menu-link {
+      background: linear-gradient(270deg, rgba(140, 87, 255, 0.9) 0%, #8C57FF 100%) !important;
+      color: #ffffff !important;
+      box-shadow: 0 2px 6px rgba(140, 87, 255, 0.4) !important;
+    }
+    .layout-page {
+      flex-grow: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .layout-navbar {
+      height: 64px;
+      background: #ffffff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+      padding: 0 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .content-wrapper {
+      padding: 1.5rem;
+      flex-grow: 1;
+    }
+    .card {
+      background: #ffffff;
+      border: 0;
+      border-radius: 10px;
+      box-shadow: 0 4px 18px 0 rgba(75, 70, 92, 0.08);
+      margin-bottom: 1.5rem;
+    }
+    .card-header {
+      background: transparent;
+      border-bottom: 1px solid #f1f1f4;
+      padding: 1.25rem 1.5rem;
+    }
+    .card-body {
+      padding: 1.5rem;
+    }
+    .btn-primary {
+      background-color: #8C57FF;
+      border-color: #8C57FF;
+      color: #ffffff;
+    }
+    .btn-primary:hover, .btn-primary:focus {
+      background-color: #7e4ee6;
+      border-color: #7e4ee6;
+      color: #ffffff;
+    }
+    .badge-subtle-primary {
+      background-color: rgba(140, 87, 255, 0.12);
+      color: #8C57FF;
+    }
+    .badge-subtle-success {
+      background-color: rgba(86, 202, 0, 0.12);
+      color: #56CA00;
+    }
+    .badge-subtle-warning {
+      background-color: rgba(255, 180, 0, 0.12);
+      color: #FFB400;
+    }
+    .badge-subtle-info {
+      background-color: rgba(22, 177, 255, 0.12);
+      color: #16B1FF;
+    }
+    /* Django Admin Form & Table integration */
+    #changelist table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    #changelist th, #changelist td {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid #f1f1f4;
+    }
+    #changelist thead th {
+      background-color: #f8f9fa;
+      color: #5d596c;
+      font-weight: 600;
+      font-size: 0.8125rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    #changelist-filter {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 1rem;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    }
+  </style>
+
+  {% block extrastyle %}{% endblock %}
+  {% block extrahead %}{% endblock %}
+</head>
+
+<body>
+  <div class="layout-wrapper">
+    <!-- Sidebar Menu: Start -->
+    <aside id="layout-menu" class="layout-menu menu-vertical menu">
+      <div class="p-3 border-bottom d-flex align-items-center justify-content-between">
+        <a href="{% url 'admin:index' %}" class="d-flex align-items-center gap-2 text-decoration-none">
+          <span style="display:inline-flex; width:36px; height:36px; border-radius:8px; background:linear-gradient(135deg, #8C57FF, #6A35DB); color:#fff; align-items:center; justify-content:center; font-size:1.2rem; box-shadow:0 2px 6px rgba(140,87,255,0.4);">💎</span>
+          <div>
+            <div style="font-weight:700; color:#4b465c; font-size:1.05rem; line-height:1.2;">Lumière</div>
+            <div style="font-size:0.7rem; color:#8C57FF; font-weight:600; text-transform:uppercase; letter-spacing:0.5px;">Materio Admin</div>
+          </div>
+        </a>
+      </div>
+
+      <ul class="menu-inner py-1">
+        <li class="menu-item {% if request.path == '/admin/' %}active{% endif %}">
+          <a href="{% url 'admin:index' %}" class="menu-link">
+            <span style="font-size:1.1rem;">📊</span>
+            <div class="text-truncate">Dashboard</div>
+          </a>
+        </li>
+
+        <li class="menu-header small text-uppercase">
+          <span class="menu-header-text">Catalog &amp; Inventory</span>
+        </li>
+        <li class="menu-item {% if '/admin/products/product/' in request.path %}active{% endif %}">
+          <a href="/admin/products/product/" class="menu-link">
+            <span style="font-size:1.1rem;">💍</span>
+            <div class="text-truncate">Products</div>
+          </a>
+        </li>
+        <li class="menu-item {% if '/admin/products/category/' in request.path %}active{% endif %}">
+          <a href="/admin/products/category/" class="menu-link">
+            <span style="font-size:1.1rem;">🏷️</span>
+            <div class="text-truncate">Categories</div>
+          </a>
+        </li>
+        <li class="menu-item {% if '/admin/products/subcategory/' in request.path %}active{% endif %}">
+          <a href="/admin/products/subcategory/" class="menu-link">
+            <span style="font-size:1.1rem;">📁</span>
+            <div class="text-truncate">Subcategories</div>
+          </a>
+        </li>
+        <li class="menu-item {% if '/admin/products/heroslider/' in request.path %}active{% endif %}">
+          <a href="/admin/products/heroslider/" class="menu-link">
+            <span style="font-size:1.1rem;">🖼️</span>
+            <div class="text-truncate">Hero Sliders</div>
+          </a>
+        </li>
+
+        <li class="menu-header small text-uppercase">
+          <span class="menu-header-text">Orders &amp; Sales</span>
+        </li>
+        <li class="menu-item {% if '/admin/orders/order/' in request.path %}active{% endif %}">
+          <a href="/admin/orders/order/" class="menu-link">
+            <span style="font-size:1.1rem;">🛒</span>
+            <div class="text-truncate">Orders</div>
+          </a>
+        </li>
+        <li class="menu-item {% if '/admin/orders/paymenthistory/' in request.path %}active{% endif %}">
+          <a href="/admin/orders/paymenthistory/" class="menu-link">
+            <span style="font-size:1.1rem;">💳</span>
+            <div class="text-truncate">Payments</div>
+          </a>
+        </li>
+
+        <li class="menu-header small text-uppercase">
+          <span class="menu-header-text">Users &amp; Access</span>
+        </li>
+        <li class="menu-item {% if '/admin/users/user/' in request.path %}active{% endif %}">
+          <a href="/admin/users/user/" class="menu-link">
+            <span style="font-size:1.1rem;">👥</span>
+            <div class="text-truncate">Users &amp; Staff</div>
+          </a>
+        </li>
+        <li class="menu-item {% if '/admin/users/address/' in request.path %}active{% endif %}">
+          <a href="/admin/users/address/" class="menu-link">
+            <span style="font-size:1.1rem;">📍</span>
+            <div class="text-truncate">Addresses</div>
+          </a>
+        </li>
+        <li class="menu-item {% if '/admin/auth/group/' in request.path %}active{% endif %}">
+          <a href="/admin/auth/group/" class="menu-link">
+            <span style="font-size:1.1rem;">🛡️</span>
+            <div class="text-truncate">User Groups</div>
+          </a>
+        </li>
+
+        <li class="menu-header small text-uppercase">
+          <span class="menu-header-text">Tasks &amp; System</span>
+        </li>
+        <li class="menu-item {% if '/admin/django_q/schedule/' in request.path %}active{% endif %}">
+          <a href="/admin/django_q/schedule/" class="menu-link">
+            <span style="font-size:1.1rem;">⏰</span>
+            <div class="text-truncate">Schedules</div>
+          </a>
+        </li>
+        <li class="menu-item {% if '/admin/django_q/success/' in request.path %}active{% endif %}">
+          <a href="/admin/django_q/success/" class="menu-link">
+            <span style="font-size:1.1rem;">✅</span>
+            <div class="text-truncate">Task Logs</div>
+          </a>
+        </li>
+
+        <li class="menu-header small text-uppercase">
+          <span class="menu-header-text">Quick Links</span>
+        </li>
+        <li class="menu-item">
+          <a href="http://localhost:3000" target="_blank" rel="noopener noreferrer" class="menu-link">
+            <span style="font-size:1.1rem;">🌐</span>
+            <div class="text-truncate">Live Store (Next.js)</div>
+          </a>
+        </li>
+      </ul>
+    </aside>
+    <!-- Sidebar Menu: End -->
+
+    <!-- Layout Page: Start -->
+    <div class="layout-page">
+      <!-- Top Navbar: Start -->
+      <nav class="layout-navbar">
+        <div class="d-flex align-items-center gap-3">
+          <span class="text-muted fw-medium" style="font-size:0.9rem;">
+            {% block breadcrumbs %}
+            <a href="{% url 'admin:index' %}" class="text-decoration-none text-muted">Home</a>
+            {% if title %} &rsaquo; <span class="text-dark">{{ title }}</span>{% endif %}
+            {% endblock %}
+          </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-3">
+          <a href="http://localhost:3000" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary d-none d-sm-inline-flex align-items-center gap-1">
+            <span>View Store</span> ↗
+          </a>
+
+          {% if user.is_authenticated %}
+          <div class="d-flex align-items-center gap-2">
+            <div style="width:36px; height:36px; border-radius:50%; background:#e8dcff; color:#8C57FF; display:flex; align-items:center; justify-content:center; font-weight:700;">
+              {{ user.email|slice:":1"|upper }}
+            </div>
+            <div class="d-none d-md-block text-start">
+              <div style="font-size:0.875rem; font-weight:600; line-height:1.2;">{{ user.name|default:user.email }}</div>
+              <div style="font-size:0.75rem; color:#8A8D93;">{% if user.is_superuser %}Super Admin{% else %}Staff{% endif %}</div>
+            </div>
+            <form action="{% url 'admin:logout' %}" method="post" class="ms-2">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-light border text-danger" title="Log out">
+                Log Out
+              </button>
+            </form>
+          </div>
+          {% endif %}
+        </div>
+      </nav>
+      <!-- Top Navbar: End -->
+
+      <!-- Content Wrapper: Start -->
+      <div class="content-wrapper">
+        {% if messages %}
+        <div class="mb-4">
+          {% for message in messages %}
+          <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}
+        {% endblock %}
+      </div>
+      <!-- Content Wrapper: End -->
+    </div>
+    <!-- Layout Page: End -->
+  </div>
+
+  <!-- Materio Scripts -->
+  <script src="{% static 'vendor/libs/jquery/jquery.js' %}"></script>
+  <script src="{% static 'vendor/libs/popper/popper.js' %}"></script>
+  <script src="{% static 'vendor/js/bootstrap.js' %}"></script>
+  <script src="{% static 'vendor/libs/node-waves/node-waves.js' %}"></script>
+  <script src="{% static 'vendor/libs/perfect-scrollbar/perfect-scrollbar.js' %}"></script>
+  <script src="{% static 'vendor/js/menu.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

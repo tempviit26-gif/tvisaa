@@ -1,0 +1,15 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | Lumière Jewels Admin{% endblock %}
+
+{% block branding %}
+<div class="app-brand demo py-2">
+  <a href="{% url 'admin:index' %}" class="app-brand-link text-decoration-none d-flex align-items-center gap-2">
+    <span class="app-brand-logo demo d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; border-radius: 8px; background: linear-gradient(135deg, #8C57FF 0%, #A379FF 100%); color: #fff; font-size: 1.25rem;">
+      💎
+    </span>
+    <span class="app-brand-text demo menu-text fw-bold" style="font-size: 1.2rem; color: #4b465c; letter-spacing: -0.2px;">Lumière Jewels</span>
+  </a>
+</div>
+{% endblock %}
