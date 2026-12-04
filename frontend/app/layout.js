@@ -1,4 +1,4 @@
-import { Cormorant_Garamond, Jost } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import Providers from '@/providers/Providers';
 import Navbar from '@/components/layout/Navbar';
@@ -7,17 +7,27 @@ import AnnouncementBar from '@/components/layout/AnnouncementBar';
 import FloatingWhatsApp from '@/components/layout/FloatingWhatsApp';
 import { Toaster } from 'react-hot-toast';
 
-const cormorant = Cormorant_Garamond({
-    subsets: ['latin'],
-    weight: ['300', '400', '500'],
-    style: ['normal', 'italic'],
+const cormorant = localFont({
+    src: [
+        {
+            path: './fonts/cormorant-garamond-latin.woff2',
+            weight: '300 700',
+            style: 'normal',
+        },
+        {
+            path: './fonts/cormorant-garamond-italic-latin.woff2',
+            weight: '300 700',
+            style: 'italic',
+        },
+    ],
     variable: '--font-cormorant',
     display: 'swap',
 });
 
-const jost = Jost({
-    subsets: ['latin'],
-    weight: ['300', '400', '500'],
+const jost = localFont({
+    src: './fonts/jost-latin.woff2',
+    weight: '300 700',
+    style: 'normal',
     variable: '--font-jost',
     display: 'swap',
 });
