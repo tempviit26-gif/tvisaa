@@ -1,14 +1,18 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { FiHeart, FiShoppingBag } from 'react-icons/fi';
 import { motion } from 'framer-motion';
-import { normalizeImageUrl } from '@/lib/images';
+import { getProductImageUrl } from '@/lib/images';
 
 export default function ProductCard({ product }) {
+    const [imgError, setImgError] = useState(false);
+    if (!product) return null;
+
     const price = product.base_price;
-    const primaryImage = normalizeImageUrl(product.primary_image || product.image_url || product.cloudinary_url || '');
+    const primaryImage = imgError ? '' : getProductImageUrl(product);
 
     return (
         <motion.div
@@ -23,10 +27,11 @@ export default function ProductCard({ product }) {
                     {primaryImage ? (
                         <Image
                             src={primaryImage}
-                            alt={product.name}
+                            alt={product.name || 'Tvisaa Jewelry'}
                             fill
                             className="object-cover object-center transition-transform duration-700 ease-in-out group-hover:scale-105"
                             sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                            onError={() => setImgError(true)}
                         />
                     ) : (
                         <div className="w-full h-full flex items-center justify-center">
