@@ -195,11 +195,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate required build-time variables
+      - name: Validate required Cloudflare & build variables
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
           NEXTAUTH_URL: ${{ vars.NEXTAUTH_URL }}
         run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "Missing required GitHub Environment secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be set."
+            exit 1
+          fi
           if [[ -z "$NEXT_PUBLIC_API_URL" || -z "$NEXTAUTH_URL" ]]; then
             echo "Missing required GitHub Environment variables: NEXT_PUBLIC_API_URL and NEXTAUTH_URL must be set."
             exit 1
@@ -207,13 +213,15 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install & build Next.js in CI
+      - name: Install, build & deploy frontend to Cloudflare Workers
         working-directory: frontend
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           NEXTAUTH_URL: ${{ vars.NEXTAUTH_URL }}
           NEXTAUTH_SECRET: ci-build-placeholder-overridden-at-runtime
           NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
@@ -222,95 +230,10 @@ jobs:
           REVALIDATION_SECRET: ci-build-placeholder-overridden-at-runtime
         run: |
           npm ci
-          npm run build
-
-      - name: Package prebuilt Next.js release
-        run: |
-          tar -czf frontend-release.tar.gz \
-            -C frontend .next public package.json package-lock.json next.config.js middleware.js
-
-      - name: Configure SSH
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          if [[ -n "$SSH_KNOWN_HOSTS" ]]; then
-            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          if [[ "${{ needs.changes.outputs.env_name }}" == "staging" ]]; then
+            ENV_FLAG="--env=staging"
           else
-            ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts
+            ENV_FLAG="--env="
           fi
-
-      - name: Upload frontend release
-        env:
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          GIT_SHA: ${{ github.sha }}
-        run: |
-          scp -i ~/.ssh/deploy_key frontend-release.tar.gz "${SERVER_USER}@${SERVER_HOST}:/tmp/frontend-${GIT_SHA}.tar.gz"
-
-      - name: Deploy frontend with rollback
-        env:
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          GIT_SHA: ${{ github.sha }}
-        run: |
-          ssh -i ~/.ssh/deploy_key "${SERVER_USER}@${SERVER_HOST}" "GIT_SHA='${GIT_SHA}' bash -s" <<'REMOTE'
-          set -euo pipefail
-          BASE="/var/www/tvisaa/frontend"
-          REL_ID="${GIT_SHA}_$(date +%Y%m%d%H%M%S)"
-          REL="$BASE/releases/$REL_ID"
-          PREV="$(readlink -f "$BASE/current" || true)"
-
-          mkdir -p "$REL" "$BASE/shared/node_modules_cache"
-          tar -xzf "/tmp/frontend-${GIT_SHA}.tar.gz" -C "$REL"
-          rm -f "/tmp/frontend-${GIT_SHA}.tar.gz"
-
-          ln -sfn "$BASE/shared/.env.local" "$REL/.env.local"
-
-          # Versioned prod node_modules keyed by package-lock.json hash (zero live rm crash window)
-          LOCK_HASH=$(sha256sum "$REL/package-lock.json" | awk '{print substr($1,1,16)}')
-          NM_DIR="$BASE/shared/node_modules_cache/$LOCK_HASH"
-          if [[ ! -d "$NM_DIR/node_modules" ]]; then
-            mkdir -p "$NM_DIR"
-            cp "$REL/package.json" "$REL/package-lock.json" "$NM_DIR/"
-            (cd "$NM_DIR" && npm ci --omit=dev --no-audit --no-fund)
-          fi
-          ln -sfn "$NM_DIR/node_modules" "$REL/node_modules"
-
-          ln -sfn "$REL" "$BASE/current"
-          sudo -n systemctl restart tvisaa-frontend
-
-          HEALTHY=0
-          for i in $(seq 1 15); do
-            CODE=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/ || echo "000")
-            if [[ "$CODE" == "200" ]] && sudo -n systemctl is-active --quiet tvisaa-frontend; then
-              HEALTHY=1
-              break
-            fi
-            sleep 2
-          done
-
-          if [[ "$HEALTHY" -eq 1 ]]; then
-            echo "Frontend healthy on release $REL_ID"
-            ls -1dt "$BASE/releases/"* | tail -n +4 | xargs -r rm -rf
-            KEEP_NM=$(for d in "$BASE/releases/"*; do dirname "$(readlink -f "$d/node_modules" 2>/dev/null || true)" 2>/dev/null || true; done | sort -u)
-            for c in "$BASE/shared/node_modules_cache/"*; do
-              if ! echo "$KEEP_NM" | grep -qxF "$c"; then
-                rm -rf "$c"
-              fi
-            done
-            exit 0
-          fi
-
-          echo "Frontend health check failed! Rolling back..."
-          if [[ -n "$PREV" && -d "$PREV" && "$PREV" != "$REL" ]]; then
-            ln -sfn "$PREV" "$BASE/current"
-            sudo -n systemctl restart tvisaa-frontend
-          fi
-          rm -rf "$REL"
-          exit 1
-          REMOTE
+          npx opennextjs-cloudflare build "$ENV_FLAG"
+          npx opennextjs-cloudflare deploy "$ENV_FLAG" -- --var "NEXT_PUBLIC_API_URL:${NEXT_PUBLIC_API_URL}" "NEXTAUTH_URL:${NEXTAUTH_URL}"

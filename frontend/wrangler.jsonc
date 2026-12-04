@@ -1,0 +1,51 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tvisaa-frontend",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "tvisaa-frontend"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "NEXT_PUBLIC_API_URL": "https://api.130.210.114.255.sslip.io/api",
+    "NEXTAUTH_URL": "https://tvisaa-frontend.tempviit26.workers.dev"
+  },
+  "env": {
+    "staging": {
+      "name": "tvisaa-frontend-staging",
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "tvisaa-frontend-staging"
+        }
+      ],
+      "observability": {
+        "enabled": true,
+        "traces": {
+          "enabled": true
+        }
+      },
+      "vars": {
+        "NEXT_PUBLIC_API_URL": "https://api.130.210.114.255.sslip.io/api",
+        "NEXTAUTH_URL": "https://tvisaa-frontend-staging.tempviit26.workers.dev"
+      }
+    }
+  }
+}

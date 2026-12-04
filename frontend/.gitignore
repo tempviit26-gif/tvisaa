@@ -42,4 +42,10 @@ google-oauth*.json
 client_secret*.json
 .worktrees/
 
+# ──── Cloudflare / OpenNext ────
+.open-next/
+.wrangler/
+.dev.vars
+cloudflare-env.d.ts
+
 

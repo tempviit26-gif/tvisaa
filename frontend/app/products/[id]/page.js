@@ -51,7 +51,8 @@ async function getProduct(slug) {
 }
 
 export default async function ProductDetailPage({ params }) {
-    const product = await getProduct(params.id);
+    const { id } = await params;
+    const product = await getProduct(id);
 
     if (!product) {
         return (

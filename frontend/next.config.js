@@ -28,6 +28,7 @@ if (process.env.NEXT_PUBLIC_API_URL) {
 
 const nextConfig = {
   images: {
+    unoptimized: true,
     remotePatterns,
   },
   async headers() {
@@ -46,3 +47,7 @@ const nextConfig = {
 };
 
 module.exports = nextConfig;
+
+import('@opennextjs/cloudflare').then(({ initOpenNextCloudflareForDev }) => {
+  initOpenNextCloudflareForDev();
+});
