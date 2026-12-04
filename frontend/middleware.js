@@ -1,9 +1,12 @@
 /**
- * Next.js Edge Middleware — Rate Limiter for Auth Routes
+ * Next.js Edge Middleware — Auth Rate Limiter & Scanner Probe Guard
  *
- * Protects /api/auth/[...nextauth] (NextAuth internal endpoints) from
- * brute-force and credential-stuffing attacks at the edge, before any
- * page or API handler runs.
+ * 1. Short-circuits automated vulnerability scan probes (source-control,
+ *    secret files, debug endpoints, WordPress paths) with a lightweight 404
+ *    before Next.js SSR runs (defense-in-depth alongside Cloudflare WAF).
+ * 2. Protects /api/auth/[...nextauth] (NextAuth internal endpoints) from
+ *    brute-force and credential-stuffing attacks at the edge, before any
+ *    page or API handler runs.
  *
  * Strategy: In-memory sliding-window counter per IP address.
  *
@@ -19,6 +22,61 @@ import { NextResponse } from 'next/server';
 
 /** Routes that should be rate-limited */
 const RATE_LIMITED_PATHS = ['/api/auth'];
+
+/** Substrings indicating automated source-control or secret-file probes */
+const SCANNER_SUBSTRINGS = [
+    '/.git',
+    '/.svn',
+    '/.hg',
+    '/.bzr',
+    '/.env',
+    '/.aws',
+    '/.vscode',
+    '/.ssh',
+];
+
+/** Path prefixes probed by framework/CMS vulnerability scanners */
+const SCANNER_PREFIXES = [
+    '/_ignition',
+    '/actuator',
+    '/debug/',
+    '/telescope',
+    '/server-status',
+    '/server-info',
+    '/wp-admin',
+    '/wp-content',
+    '/wp-includes',
+    '/wp-login',
+    '/wp-config',
+    '/wp/',
+];
+
+/** Exact file suffixes probed by secret/CMS scanners */
+const SCANNER_SUFFIXES = [
+    '/.npmrc',
+    '/.netrc',
+    '/.htaccess',
+    '/.htpasswd',
+    '/.ds_store',
+    '/.gitlab-ci.yml',
+    '/credentials.json',
+    '/web.config',
+    '/phpinfo.php',
+    '/composer.json',
+    '/composer.lock',
+    '/xmlrpc.php',
+    '/wlwmanifest.xml',
+];
+
+/** Return true when the request path matches known automated scanner probes. */
+function isVulnerabilityScanPath(pathname) {
+    const normalized = pathname.toLowerCase();
+    return (
+        SCANNER_SUBSTRINGS.some((segment) => normalized.includes(segment)) ||
+        SCANNER_PREFIXES.some((prefix) => normalized.startsWith(prefix)) ||
+        SCANNER_SUFFIXES.some((suffix) => normalized.endsWith(suffix))
+    );
+}
 
 /** Maximum requests allowed within the window */
 const MAX_REQUESTS = 10;
@@ -68,7 +126,18 @@ function getClientIp(request) {
 export function middleware(request) {
     const { pathname } = request.nextUrl;
 
-    // Only apply to rate-limited paths
+    // Short-circuit automated vulnerability scanner probes before Next.js SSR
+    if (isVulnerabilityScanPath(pathname)) {
+        return new NextResponse(null, {
+            status: 404,
+            headers: {
+                'X-Robots-Tag': 'noindex, nofollow',
+                'Cache-Control': 'public, max-age=3600',
+            },
+        });
+    }
+
+    // Only apply rate limiting to auth paths
     const isRateLimited = RATE_LIMITED_PATHS.some((path) =>
         pathname.startsWith(path)
     );
@@ -147,9 +216,9 @@ export function middleware(request) {
 export const config = {
     matcher: [
         /*
-         * Match /api/auth routes only.
-         * Exclude static files, images, and favicon.
+         * Run on dynamic routes (/api/auth rate-limiting + scanner probe guard)
+         * while skipping Next.js internal static assets and public media.
          */
-        '/api/auth/:path*',
+        '/((?!_next/static|_next/image|images/|promo_banner\\.png|favicon\\.ico).*)',
     ],
 };
