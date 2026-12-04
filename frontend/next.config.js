@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
-const imageHostname = process.env.NEXT_PUBLIC_CLOUDFRONT_DOMAIN || 'd2se6r6dnwrhhc.cloudfront.net';
+const rawCloudfront =
+  process.env.NEXT_PUBLIC_CLOUDFRONT_DOMAIN || 'd2se6r6dnwrhhc.cloudfront.net';
+const imageHostname = rawCloudfront.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 
 const remotePatterns = [
   {
@@ -13,21 +15,29 @@ const remotePatterns = [
 if (process.env.NEXT_PUBLIC_API_URL) {
   try {
     const parsed = new URL(process.env.NEXT_PUBLIC_API_URL);
-    if (parsed.hostname && parsed.hostname !== imageHostname) {
+    const protocol = parsed.protocol.replace(':', '');
+    if (
+      (protocol === 'http' || protocol === 'https') &&
+      parsed.hostname &&
+      parsed.hostname !== imageHostname
+    ) {
       remotePatterns.push({
-        protocol: parsed.protocol.replace(':', ''),
+        protocol,
         hostname: parsed.hostname,
         ...(parsed.port ? { port: parsed.port } : {}),
         pathname: '/**',
       });
     }
   } catch {
-    // Ignore malformed build-time URL; Next.js build lint will surface invalid env config
+    // Ignore malformed build-time URL
   }
 }
 
 const nextConfig = {
   images: {
+    dangerouslyAllowSVG: true,
+    contentDispositionType: 'attachment',
+    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     remotePatterns,
   },
   async headers() {
