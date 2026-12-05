@@ -76,7 +76,7 @@ export default function Navbar() {
                         {/* Logo */}
                         <Link href="/" className="flex-shrink-0 flex items-center">
                             <Image
-                                src="/images/logo.png"
+                                src="/images/logo.webp"
                                 alt="Tvisaa"
                                 width={200}
                                 height={60}

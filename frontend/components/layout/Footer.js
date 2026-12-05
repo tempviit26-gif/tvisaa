@@ -17,7 +17,7 @@ export default function Footer() {
           {/* Left: Brand */}
           <div className="max-w-lg">
             <Image
-              src="/images/logo.png"
+              src="/images/logo.webp"
               alt="Tvisaa_for You"
               width={200}
               height={80}

@@ -12,6 +12,7 @@ async function getHomepageData() {
     try {
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/products/homepage/all/`, {
             next: { tags: ['hero', 'products', 'instagram'] },
+            signal: AbortSignal.timeout(4000),
         });
         if (!res.ok) return null;
         const json = await res.json();
@@ -91,7 +92,7 @@ export default async function HomePage() {
             {/* 2.5 Promotional Image Block */}
             <section className="w-full relative h-[300px] md:h-[450px] lg:h-[600px] overflow-hidden pb-10">
     <Image 
-        src="/images/promobanner.jpeg" 
+        src="/images/promobanner.webp" 
         alt="Promotional Banner" 
         fill 
         className="object-cover object-center" 
