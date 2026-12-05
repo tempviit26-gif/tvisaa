@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib import admin
 from django.utils.html import format_html
-from .models import Order, OrderItem, OrderStatusHistory, PaymentHistory
+from .models import Order, OrderItem, OrderStatusHistory, PaymentHistory, StockMovement
 
 
 # ── Status choices shown in the admin dropdown ──────────────────────────────
@@ -106,21 +106,25 @@ class OrderAdmin(admin.ModelAdmin):
     form = OrderStatusForm
 
     list_display = (
-        'short_id', 'user', 'coloured_status',
+        'short_id', 'user', 'coloured_status', 'needs_attention_badge',
         'total_amount_display', 'created_at',
     )
-    list_filter  = ('status', 'created_at')
+    list_filter  = ('status', 'needs_attention', 'stock_reserved', 'created_at')
     search_fields = ('id', 'user__name', 'user__email', 'razorpay_order_id')
 
     readonly_fields = (
-        'id', 'user', 'subtotal_amount', 'shipping_charge',
+        'id', 'user', 'stock_reserved', 'cancel_reason',
+        'subtotal_amount', 'shipping_charge',
         'discount_amount', 'total_amount', 'razorpay_order_id',
         'razorpay_payment_id', 'created_at', 'updated_at',
     )
 
     fieldsets = (
         ('Order Details', {
-            'fields': ('id', 'user', 'address', 'status'),
+            'fields': (
+                'id', 'user', 'address', 'status',
+                'needs_attention', 'stock_reserved', 'cancel_reason',
+            ),
         }),
         ('Tracking', {
             'fields': ('tracking_link',),
@@ -163,6 +167,18 @@ class OrderAdmin(admin.ModelAdmin):
         )
     coloured_status.short_description = 'Status'
 
+    def needs_attention_badge(self, obj):
+        if obj.needs_attention:
+            return format_html(
+                '<span style="'
+                'background:#c0392b;color:#fff;padding:3px 10px;'
+                'border-radius:12px;font-size:12px;font-weight:600;'
+                'white-space:nowrap;">Needs Attention</span>'
+            )
+        return '-'
+    needs_attention_badge.short_description = 'Attention'
+    needs_attention_badge.admin_order_field = 'needs_attention'
+
     def total_amount_display(self, obj):
         return f'₹{obj.total_amount:,.2f}'
     total_amount_display.short_description = 'Total'
@@ -181,3 +197,21 @@ class PaymentHistoryAdmin(admin.ModelAdmin):
         'payment_method', 'failure_reason', 'refund_id', 'refund_amount',
         'gateway_response', 'initiated_at', 'completed_at',
     )
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'variant', 'delta', 'reason', 'order', 'actor', 'note')
+    list_filter = ('reason', 'created_at')
+    search_fields = ('variant__sku', 'variant__product__name', 'order__id', 'note')
+    readonly_fields = ('id', 'variant', 'delta', 'reason', 'order', 'actor', 'note', 'created_at')
+    ordering = ('-created_at',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

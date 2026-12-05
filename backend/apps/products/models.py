@@ -236,6 +236,12 @@ class ProductVariant(models.Model):
         db_table = 'product_variants'
         verbose_name = 'Product Variant'
         verbose_name_plural = 'Product Variants'
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(stock__gte=0),
+                name='variant_stock_non_negative',
+            ),
+        ]
 
     def __str__(self):
         parts = [self.metal_type]

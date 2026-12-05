@@ -94,7 +94,7 @@ class OrderCreationTests(APITestCase, AuthMixin):
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_insufficient_stock_returns_error(self):
-        """Ordering more than available stock returns 400."""
+        """Ordering more than available stock returns 409 Conflict with variant details."""
         from apps.cart.models import Cart, CartItem
         Cart.objects.filter(user=self.user).delete()
         cart, _ = Cart.objects.get_or_create(user=self.user)
@@ -102,7 +102,9 @@ class OrderCreationTests(APITestCase, AuthMixin):
         res = self.client.post(self.URL, {
             'address_id': str(self.address.id),
         }, format='json')
-        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(res.data['details']['variant_id'], str(self.variant.id))
+        self.assertIn(self.variant.product.name, res.data['error'])
 
     def test_wrong_address_id_returns_404(self):
         """Using another user's address ID returns 404."""

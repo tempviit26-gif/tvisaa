@@ -68,7 +68,7 @@ def make_cart_with_item(user, variant, quantity=1):
     return cart
 
 
-def make_pending_order(user, address, variant, quantity=1, amount=Decimal('2499.00')):
+def make_pending_order(user, address, variant, quantity=1, amount=Decimal('2499.00'), stock_reserved=True):
     """Create a payment_not_received order with an item."""
     order = Order.objects.create(
         user=user,
@@ -79,6 +79,7 @@ def make_pending_order(user, address, variant, quantity=1, amount=Decimal('2499.
         discount_amount=Decimal('0.00'),
         total_amount=amount,
         razorpay_order_id='rzp_test_dummy_order_123',
+        stock_reserved=stock_reserved,
     )
     OrderItem.objects.create(
         order=order,

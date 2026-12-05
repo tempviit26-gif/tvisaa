@@ -250,3 +250,70 @@ def send_admin_order_email(order, user):
         logger = logging.getLogger('apps.notifications')
         logger.error(f'Admin order email failed: {e}')
         return False
+
+
+def send_admin_attention_email(order, reason=''):
+    """Alert admin when an order requires manual intervention (e.g. late capture)."""
+    order_ref = str(order.id)[:8].upper()
+    subject = f'[ACTION REQUIRED] Order #{order_ref} Needs Attention'
+
+    from django.urls import reverse
+    try:
+        admin_path = reverse('admin:orders_order_change', args=[order.id])
+    except Exception:
+        admin_path = f"/admin/orders/order/{order.id}/change/"
+
+    backend_url = getattr(settings, 'BACKEND_URL', 'http://localhost:8000')
+    admin_link = f"{backend_url.rstrip('/')}{admin_path}"
+
+    user = order.user
+    customer_name = getattr(user, 'name', '') or ''
+    customer_email = getattr(user, 'email', '') or ''
+
+    items_html = ''
+    for item in order.items.select_related('variant__product').all():
+        product_name = item.variant.product.name if item.variant else 'Deleted Product'
+        metal_type = item.variant.metal_type if item.variant else ''
+        size = item.variant.size if item.variant and item.variant.size else ''
+        detail_parts = [p for p in [metal_type, ('Size ' + size) if size else ''] if p]
+        detail = ' | '.join(detail_parts)
+        items_html += f'<li>{product_name} {("(" + detail + ")") if detail else ""} x {item.quantity} (INR {item.line_total})</li>'
+
+    html_body = f"""
+    <h2 style="color:#c0392b;">Order Needs Attention</h2>
+    <p><strong>Reason:</strong> {reason or 'Manual review required'}</p>
+    <p><strong>Order ID:</strong> {order.id}</p>
+    <p><strong>Customer:</strong> {customer_name} ({customer_email})</p>
+    <p><strong>Status:</strong> {order.get_status_display()}</p>
+    <p><strong>Cancel Reason:</strong> {order.cancel_reason or 'N/A'}</p>
+    <p><strong>Stock Reserved:</strong> {order.stock_reserved}</p>
+    <p><strong>Razorpay Order ID:</strong> {order.razorpay_order_id or 'N/A'}</p>
+    <p><strong>Razorpay Payment ID:</strong> {order.razorpay_payment_id or 'N/A'}</p>
+    <p><strong>Total Amount:</strong> INR {order.total_amount}</p>
+    <h3>Items:</h3>
+    <ul>{items_html}</ul>
+    <p><a href="{admin_link}">Review Order in Admin Panel</a></p>
+    """
+
+    api_key = getattr(settings, 'RESEND_API_KEY', None)
+    if not api_key and hasattr(settings, 'ANYMAIL'):
+        api_key = settings.ANYMAIL.get('RESEND_API_KEY', '')
+    if not api_key:
+        logger.error('RESEND_API_KEY is not configured — admin attention email not sent')
+        return False
+
+    resend.api_key = api_key
+
+    try:
+        params = {
+            'from': getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@xiphora.tech'),
+            'to': ['tvisaasupport@gmail.com'],
+            'subject': subject,
+            'html': html_body,
+        }
+        resend.Emails.send(params)
+        logger.info(f'Admin attention email sent for order #{order_ref}: {reason}')
+        return True
+    except Exception as e:
+        logger.error(f'Admin attention email failed for order #{order_ref}: {e}')
+        return False

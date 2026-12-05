@@ -29,6 +29,9 @@ class Order(models.Model):
     razorpay_order_id = models.CharField(max_length=255, blank=True, null=True)
     razorpay_payment_id = models.CharField(max_length=255, blank=True, null=True)
     tracking_link = models.URLField(max_length=500, blank=True, null=True, help_text='Delivery partner tracking URL (shown to customer)')
+    stock_reserved = models.BooleanField(default=False)
+    needs_attention = models.BooleanField(default=False)
+    cancel_reason = models.CharField(max_length=32, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -160,3 +163,49 @@ class PaymentHistory(models.Model):
 
     def __str__(self):
         return f'Payment {self.status} - INR {self.amount} for Order #{str(self.order.id)[:8]}'
+
+
+class StockMovement(models.Model):
+    """Audit ledger of every stock reservation, release, and adjustment."""
+
+    REASON_CHOICES = [
+        ('sale', 'Order Reservation / Sale'),
+        ('cancel', 'Order Cancelled'),
+        ('expired', 'Pending Payment Expired'),
+        ('payment_failed', 'Payment Failed'),
+        ('restock', 'Restock'),
+        ('adjustment', 'Manual Adjustment'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    variant = models.ForeignKey(
+        'products.ProductVariant',
+        on_delete=models.PROTECT,
+        related_name='stock_movements',
+    )
+    delta = models.IntegerField()
+    reason = models.CharField(max_length=20, choices=REASON_CHOICES)
+    order = models.ForeignKey(
+        'orders.Order',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='stock_movements',
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    note = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'stock_movements'
+        verbose_name = 'Stock Movement'
+        verbose_name_plural = 'Stock Movements'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.variant_id} ({self.delta:+d}) [{self.reason}]'
