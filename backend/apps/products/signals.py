@@ -1,6 +1,7 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
 import requests
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
@@ -106,9 +107,10 @@ def revalidate_nextjs(tags):
 
 def revalidate_after_commit(tags):
     """
-    Run Next.js cache invalidation in a bounded thread pool worker
-    after the database transaction successfully commits.
+    Clear local homepage payload cache and run Next.js cache invalidation
+    in a bounded thread pool worker after the database transaction commits.
     """
+    cache.delete('products:homepage:all')
     transaction.on_commit(lambda: _REVALIDATE_EXECUTOR.submit(revalidate_nextjs, tags))
 
 

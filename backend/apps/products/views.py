@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from django.db.models import Min, OuterRef, Subquery, CharField, Prefetch
 from django.views.decorators.cache import cache_page
 from django.utils.decorators import method_decorator
@@ -277,6 +278,10 @@ class NewArrivalsListView(generics.ListAPIView):
         return api_response(response.data, 'New arrivals retrieved')
 
 
+HOMEPAGE_CACHE_KEY = 'products:homepage:all'
+HOMEPAGE_CACHE_TTL_SECONDS = 60
+
+
 class HomepageDataView(APIView):
     """
     GET /api/products/homepage/all/ — Single aggregated endpoint for the homepage.
@@ -292,16 +297,22 @@ class HomepageDataView(APIView):
         return annotate_product_list(qs)
 
     def get(self, request):
+        cached = cache.get(HOMEPAGE_CACHE_KEY)
+        if cached is not None:
+            return api_response(cached, 'Homepage data retrieved')
+
         hero_sliders = list(HeroSlider.objects.filter(is_active=True).order_by('display_order'))
         instagram_posts = list(InstagramPost.objects.filter(is_active=True).order_by('display_order'))
         bestsellers = list(self._get_products({'is_bestseller': True}))
         quick_picks = list(self._get_products({'is_quick_pick': True}))
         new_arrivals = list(self._get_products({'is_new_arrival': True}))
 
-        return api_response({
+        payload = {
             'hero_sliders': HeroSliderSerializer(hero_sliders, many=True).data,
             'bestsellers': ProductListSerializer(bestsellers, many=True).data,
             'quick_picks': ProductListSerializer(quick_picks, many=True).data,
             'new_arrivals': ProductListSerializer(new_arrivals, many=True).data,
             'instagram_posts': InstagramPostSerializer(instagram_posts, many=True).data,
-        }, 'Homepage data retrieved')
+        }
+        cache.set(HOMEPAGE_CACHE_KEY, payload, HOMEPAGE_CACHE_TTL_SECONDS)
+        return api_response(payload, 'Homepage data retrieved')
