@@ -75,6 +75,8 @@ class CheckConstraintAndMigrationTests(TransactionTestCase):
         self.assertEqual(self.variant.stock, 2)
 
     def test_pre_cleanup_migration_clamps_negative_stock_and_logs(self):
+        if connection.vendor != 'sqlite':
+            self.skipTest('SQLite-specific PRAGMA check constraint bypass')
         migration_mod = importlib.import_module(
             'apps.products.migrations.0014_variant_stock_non_negative'
         )
@@ -200,6 +202,21 @@ class StockHelperTests(TestCase):
         self.assertEqual(movements[0].delta, 2)
         self.assertEqual(movements[0].reason, 'cancel')
 
+    def test_reserve_and_release_stock_reject_non_positive_quantity(self):
+        order = Order.objects.create(
+            user=self.user,
+            address=self.address,
+            status='payment_not_received',
+            subtotal_amount=Decimal('0.00'),
+            discount_amount=Decimal('0.00'),
+            total_amount=Decimal('0.00'),
+        )
+        bad_item = OrderItem(order=order, variant=self.v1, quantity=0, price_at_purchase=self.v1.price)
+        with self.assertRaises(ValueError):
+            reserve_stock([bad_item], order=order, actor=self.user)
+        with self.assertRaises(ValueError):
+            release_stock([bad_item], order=order, actor=self.user)
+
 
 @NO_THROTTLE
 class CreateOrderStockTests(APITestCase, AuthMixin):
@@ -290,16 +307,20 @@ class CreateOrderStockTests(APITestCase, AuthMixin):
         self.assertEqual(self.variant.stock, 4)
         self.assertEqual(StockMovement.objects.count(), 0)
 
+    @patch('apps.notifications.email.send_order_email')
     @patch('apps.orders.views.get_razorpay_client')
-    def test_razorpay_api_error_marks_payment_failed_and_releases_stock(self, mock_rzp):
+    def test_razorpay_api_error_marks_payment_failed_releases_stock_and_suppresses_email(
+        self, mock_rzp, mock_customer_email
+    ):
         mock_client = MagicMock()
         mock_client.order.create.side_effect = RuntimeError('Razorpay down')
         mock_rzp.return_value = mock_client
 
-        res = self.client.post(self.URL, {
-            'address_id': str(self.address.id),
-            'payment_method': 'razorpay',
-        }, format='json')
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post(self.URL, {
+                'address_id': str(self.address.id),
+                'payment_method': 'razorpay',
+            }, format='json')
 
         self.assertEqual(res.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
         # Order is NOT deleted; instead marked payment_failed and stock released
@@ -315,6 +336,7 @@ class CreateOrderStockTests(APITestCase, AuthMixin):
             StockMovement.objects.filter(order=order).order_by('created_at').values_list('reason', 'delta')
         )
         self.assertEqual(reasons, [('sale', -2), ('payment_failed', 2)])
+        mock_customer_email.assert_not_called()
 
 
 class FulfillPaidOrderTests(TestCase):
@@ -418,6 +440,13 @@ class FulfillPaidOrderTests(TestCase):
         mock_admin_attention.assert_called_once()
         _, kwargs = mock_admin_attention.call_args
         self.assertEqual(kwargs.get('reason'), 'Payment captured after order cancellation')
+
+        # Duplicate late capture on the same already-flagged cancelled order does not spam admin
+        mock_admin_attention.reset_mock()
+        with self.captureOnCommitCallbacks(execute=True):
+            result2 = fulfill_paid_order(order, razorpay_payment_id='pay_after_cancel')
+        self.assertFalse(result2)
+        mock_admin_attention.assert_not_called()
 
     @patch('apps.notifications.email.send_admin_attention_email')
     def test_late_capture_on_admin_cancelled_reason_sets_needs_attention(self, mock_admin_attention):
@@ -535,6 +564,94 @@ class PaymentFailedTests(APITestCase, AuthMixin):
         paid.refresh_from_db()
         self.assertEqual(paid.status, 'payment_received')
         self.assertEqual(PaymentHistory.objects.filter(order=paid).count(), 0)
+
+    @override_settings(RAZORPAY_WEBHOOK_SECRET='test_webhook_secret')
+    def test_webhook_payment_captured_missing_order_id_does_not_touch_cod_order(self):
+        cod_order = Order.objects.create(
+            user=self.user,
+            address=self.address,
+            status='preparing',
+            subtotal_amount=Decimal('1000.00'),
+            discount_amount=Decimal('0.00'),
+            total_amount=Decimal('1000.00'),
+            razorpay_order_id=None,
+            stock_reserved=True,
+        )
+        body = json.dumps({
+            'event': 'payment.captured',
+            'payload': {'payment': {'entity': {'id': 'pay_orphan_1', 'order_id': None}}},
+        })
+        sig = hmac.new(b'test_webhook_secret', body.encode('utf-8'), hashlib.sha256).hexdigest()
+        res = self.client.post(
+            '/api/orders/webhook/',
+            data=body,
+            content_type='application/json',
+            HTTP_X_RAZORPAY_SIGNATURE=sig,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        cod_order.refresh_from_db()
+        self.assertEqual(cod_order.status, 'preparing')
+        self.assertIsNone(cod_order.razorpay_payment_id)
+        self.assertEqual(PaymentHistory.objects.filter(order=cod_order).count(), 0)
+
+    @override_settings(RAZORPAY_WEBHOOK_SECRET='')
+    def test_webhook_fails_closed_when_secret_empty(self):
+        res = self.client.post(
+            '/api/orders/webhook/',
+            data=json.dumps({'event': 'payment.captured', 'payload': {}}),
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @override_settings(RAZORPAY_WEBHOOK_SECRET='test_webhook_secret')
+    def test_webhook_rejects_non_utf8_raw_body_with_400(self):
+        raw_bytes = b'\xff\xfe\xfd\x80invalid-utf8'
+        res = self.client.post(
+            '/api/orders/webhook/',
+            data=raw_bytes,
+            content_type='application/json',
+            HTTP_X_RAZORPAY_SIGNATURE='bad_sig',
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @patch('apps.orders.views.get_razorpay_client')
+    def test_verify_payment_signature_failure_does_not_overwrite_success_payment(self, mock_rzp):
+        import razorpay
+
+        order = make_pending_order(self.user, self.address, self.variant, quantity=1, stock_reserved=True)
+        order.razorpay_order_id = 'rzp_sig_guard'
+        order.save()
+        success_ph = PaymentHistory.objects.create(
+            order=order,
+            user=self.user,
+            razorpay_order_id='rzp_sig_guard',
+            razorpay_payment_id='pay_ok_1',
+            amount=order.total_amount,
+            status='success',
+        )
+        init_ph = PaymentHistory.objects.create(
+            order=order,
+            user=self.user,
+            razorpay_order_id='rzp_sig_guard',
+            amount=order.total_amount,
+            status='initiated',
+        )
+
+        mock_client = MagicMock()
+        mock_client.utility.verify_payment_signature.side_effect = razorpay.errors.SignatureVerificationError('bad')
+        mock_rzp.return_value = mock_client
+
+        res = self.client.post('/api/orders/verify-payment/', {
+            'razorpay_order_id': 'rzp_sig_guard',
+            'razorpay_payment_id': 'pay_tampered',
+            'razorpay_signature': 'bad_sig',
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        success_ph.refresh_from_db()
+        init_ph.refresh_from_db()
+        self.assertEqual(success_ph.status, 'success')
+        self.assertEqual(init_ph.status, 'failed')
 
 
 @NO_THROTTLE
@@ -721,6 +838,53 @@ class ExpiryJobAndScheduleTests(TestCase):
         self.assertFalse(order.stock_reserved)
         self.variant.refresh_from_db()
         self.assertEqual(self.variant.stock, 7)
+
+    @patch('apps.orders.tasks.get_razorpay_client')
+    def test_release_expired_pending_orders_counts_skipped_when_fulfill_returns_false(self, mock_rzp):
+        order = make_pending_order(self.user, self.address, self.variant, quantity=1, stock_reserved=True)
+        order.razorpay_order_id = 'rzp_already_cancelled'
+        order.cancel_reason = 'user'
+        order.save()
+        self._age_order(order, minutes=40)
+
+        mock_client = MagicMock()
+        mock_client.order.payments.return_value = {
+            'items': [{'id': 'pay_late_cancelled', 'status': 'captured'}]
+        }
+        mock_rzp.return_value = mock_client
+
+        summary = release_expired_pending_orders()
+        self.assertEqual(summary['fulfilled'], 0)
+        self.assertEqual(summary['skipped'], 1)
+        self.assertEqual(summary['expired'], 0)
+
+    @patch('apps.orders.tasks.get_razorpay_client')
+    def test_release_expired_pending_orders_authorized_does_not_starve_later_orders(self, mock_rzp):
+        auth_order = make_pending_order(self.user, self.address, self.variant, quantity=1, stock_reserved=True)
+        auth_order.razorpay_order_id = 'rzp_auth_first'
+        auth_order.save()
+        self._age_order(auth_order, minutes=50)
+
+        expirable = make_pending_order(self.user, self.address, self.variant, quantity=1, stock_reserved=True)
+        expirable.razorpay_order_id = ''
+        expirable.save()
+        self._age_order(expirable, minutes=40)
+
+        mock_client = MagicMock()
+        mock_client.order.payments.return_value = {
+            'items': [{'id': 'pay_auth_wait', 'status': 'authorized'}]
+        }
+        mock_rzp.return_value = mock_client
+
+        summary = release_expired_pending_orders(batch_size=1)
+        self.assertEqual(summary['skipped'], 1)
+        self.assertEqual(summary['expired'], 1)
+
+        auth_order.refresh_from_db()
+        expirable.refresh_from_db()
+        self.assertEqual(auth_order.status, 'payment_not_received')
+        self.assertEqual(expirable.status, 'payment_failed')
+        self.assertEqual(expirable.cancel_reason, 'expired')
 
     def test_setup_order_schedules_command_creates_and_updates_schedule(self):
         call_command('setup_order_schedules')

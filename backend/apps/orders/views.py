@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import razorpay
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
@@ -72,7 +73,7 @@ def _dispatch_admin_attention_email(order_id, reason):
         send_admin_attention_email(order_obj, reason=reason)
 
 
-def _record_payment_failure(order, razorpay_order_id, razorpay_payment_id, error, gateway_response):
+def _get_or_init_payment_history(order, razorpay_order_id, razorpay_payment_id=None):
     payment = None
     if razorpay_payment_id:
         payment = PaymentHistory.objects.filter(
@@ -93,7 +94,26 @@ def _record_payment_failure(order, razorpay_order_id, razorpay_payment_id, error
             razorpay_order_id=razorpay_order_id,
             amount=order.total_amount,
         )
+    return payment
 
+
+def _build_razorpay_order_payload(order, user):
+    return {
+        'order_id': str(order.id),
+        'razorpay_order_id': order.razorpay_order_id,
+        'amount': float(order.total_amount),
+        'currency': 'INR',
+        'key_id': settings.RAZORPAY_KEY_ID,
+        'user': {
+            'name': user.name,
+            'email': user.email,
+            'phone': user.phone,
+        },
+    }
+
+
+def _record_payment_failure(order, razorpay_order_id, razorpay_payment_id, error, gateway_response):
+    payment = _get_or_init_payment_history(order, razorpay_order_id, razorpay_payment_id)
     payment.status = 'failed'
     payment.razorpay_payment_id = razorpay_payment_id or payment.razorpay_payment_id
     payment.failure_reason = error
@@ -124,16 +144,18 @@ def fulfill_paid_order(order, razorpay_payment_id=None):
         return False
 
     if order.status == 'cancelled' or order.cancel_reason in ('user', 'admin'):
+        already_flagged = order.needs_attention
         order.needs_attention = True
         order._suppress_customer_email = True
         order.save()
-        order_id = order.id
-        transaction.on_commit(
-            lambda oid=order_id: _dispatch_admin_attention_email(
-                oid,
-                reason='Payment captured after order cancellation',
+        if not already_flagged:
+            order_id = order.id
+            transaction.on_commit(
+                lambda oid=order_id: _dispatch_admin_attention_email(
+                    oid,
+                    reason='Payment captured after order cancellation',
+                )
             )
-        )
         return False
 
     if order.status in ('payment_not_received', 'payment_failed'):
@@ -192,39 +214,32 @@ class CreateOrderView(APIView):
         user = request.user
         payment_method = serializer.validated_data.get('payment_method', 'razorpay')
         address = get_object_or_404(Address, pk=serializer.validated_data['address_id'], user=user)
-
-        # ── Idempotency guard ────────────────────────────────────────────────
-        # If the user already has a pending Razorpay order (payment_not_received)
-        # created within the last 30 seconds, return it instead of creating a duplicate.
-        if payment_method != 'COD':
-            idempotency_window = timezone.now() - timezone.timedelta(seconds=30)
-            recent_pending = Order.objects.filter(
-                user=user,
-                status='payment_not_received',
-                created_at__gte=idempotency_window,
-            ).order_by('-created_at').first()
-
-            if recent_pending and recent_pending.razorpay_order_id:
-                logger.info(
-                    f'Idempotency: returning existing order {recent_pending.id} '
-                    f'for user {user.id} instead of creating duplicate.'
-                )
-                return api_response({
-                    'order_id': str(recent_pending.id),
-                    'razorpay_order_id': recent_pending.razorpay_order_id,
-                    'amount': float(recent_pending.total_amount),
-                    'currency': 'INR',
-                    'key_id': settings.RAZORPAY_KEY_ID,
-                    'user': {
-                        'name': user.name,
-                        'email': user.email,
-                        'phone': user.phone,
-                    }
-                }, 'Existing pending order returned', status_code=status.HTTP_200_OK)
-        # ── End idempotency guard ────────────────────────────────────────────
+        User = get_user_model()
 
         try:
             with transaction.atomic():
+                if payment_method != 'COD':
+                    # Serialize concurrent checkout requests per user so double-clicks
+                    # observe any recently created pending order consistently.
+                    User.objects.select_for_update().get(pk=user.pk)
+                    idempotency_window = timezone.now() - timezone.timedelta(seconds=30)
+                    recent_pending = Order.objects.filter(
+                        user=user,
+                        status='payment_not_received',
+                        created_at__gte=idempotency_window,
+                    ).order_by('-created_at').first()
+
+                    if recent_pending and recent_pending.razorpay_order_id:
+                        logger.info(
+                            f'Idempotency: returning existing order {recent_pending.id} '
+                            f'for user {user.id} instead of creating duplicate.'
+                        )
+                        return api_response(
+                            _build_razorpay_order_payload(recent_pending, user),
+                            'Existing pending order returned',
+                            status_code=status.HTTP_200_OK,
+                        )
+
                 try:
                     cart = Cart.objects.get(user=user)
                 except Cart.DoesNotExist:
@@ -319,34 +334,29 @@ class CreateOrderView(APIView):
             logger.error(f'Razorpay order creation failed: {e}')
             with transaction.atomic():
                 locked_order = Order.objects.select_for_update().get(pk=order.pk)
-                if locked_order.stock_reserved:
-                    release_stock(
-                        list(locked_order.items.all()),
-                        order=locked_order,
-                        actor=user,
-                        reason='payment_failed',
-                    )
-                    locked_order.stock_reserved = False
-                locked_order.status = 'payment_failed'
-                locked_order.cancel_reason = 'payment_failed'
-                locked_order.save()
+                if locked_order.status == 'payment_not_received':
+                    locked_order._suppress_customer_email = True
+                    if locked_order.stock_reserved:
+                        release_stock(
+                            list(locked_order.items.all()),
+                            order=locked_order,
+                            actor=user,
+                            reason='payment_failed',
+                        )
+                        locked_order.stock_reserved = False
+                    locked_order.status = 'payment_failed'
+                    locked_order.cancel_reason = 'payment_failed'
+                    locked_order.save()
             return api_error(
                 'Payment gateway error. Please try again.',
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
-        return api_response({
-            'order_id': str(order.id),
-            'razorpay_order_id': razorpay_order['id'],
-            'amount': float(total_amount),
-            'currency': 'INR',
-            'key_id': settings.RAZORPAY_KEY_ID,
-            'user': {
-                'name': user.name,
-                'email': user.email,
-                'phone': user.phone,
-            }
-        }, 'Order created', status_code=status.HTTP_201_CREATED)
+        return api_response(
+            _build_razorpay_order_payload(locked_order, user),
+            'Order created',
+            status_code=status.HTTP_201_CREATED,
+        )
 
 
 class VerifyPaymentView(APIView):
@@ -371,9 +381,10 @@ class VerifyPaymentView(APIView):
                 'razorpay_signature': razorpay_signature,
             })
         except razorpay.errors.SignatureVerificationError:
-            # Update payment history
+            # Only fail still-initiated payment attempts so verified rows stay untouched.
             PaymentHistory.objects.filter(
-                razorpay_order_id=razorpay_order_id
+                razorpay_order_id=razorpay_order_id,
+                status='initiated',
             ).update(
                 status='failed',
                 failure_reason='Signature verification failed',
@@ -387,25 +398,7 @@ class VerifyPaymentView(APIView):
         except Order.DoesNotExist:
             return api_error('Order not found', status_code=status.HTTP_404_NOT_FOUND)
 
-        # Update payment history
-        payment = PaymentHistory.objects.filter(
-            razorpay_order_id=razorpay_order_id,
-            razorpay_payment_id=razorpay_payment_id
-        ).first()
-
-        if not payment:
-            payment = PaymentHistory.objects.filter(
-                razorpay_order_id=razorpay_order_id,
-                status='initiated'
-            ).first()
-
-        if not payment:
-            payment = PaymentHistory(
-                order=order,
-                user=request.user,
-                razorpay_order_id=razorpay_order_id,
-                amount=order.total_amount,
-            )
+        payment = _get_or_init_payment_history(order, razorpay_order_id, razorpay_payment_id)
 
         payment.razorpay_payment_id = razorpay_payment_id
         payment.razorpay_signature = razorpay_signature
@@ -423,10 +416,12 @@ class VerifyPaymentView(APIView):
         fulfill_paid_order(order, razorpay_payment_id)
         order.refresh_from_db()
 
-        return api_response(
-            OrderDetailSerializer(order).data,
-            'Payment verified and order marked as received'
+        message = (
+            'Payment verified, but order requires manual review by our team'
+            if order.needs_attention
+            else 'Payment verified and order marked as received'
         )
+        return api_response(OrderDetailSerializer(order).data, message)
 
 
 class PaymentFailedView(APIView):
@@ -544,20 +539,24 @@ class RazorpayWebhookView(APIView):
         return super().dispatch(*args, **kwargs)
 
     def post(self, request):
+        raw_body = request.body
         webhook_secret = settings.RAZORPAY_WEBHOOK_SECRET
+        if not webhook_secret:
+            logger.error('RAZORPAY_WEBHOOK_SECRET is not configured')
+            return api_error(
+                'Webhook secret not configured',
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
         webhook_signature = request.headers.get('X-Razorpay-Signature', '')
-        webhook_body = request.body.decode('utf-8')
+        expected_signature = hmac.new(
+            webhook_secret.encode('utf-8'),
+            raw_body,
+            hashlib.sha256,
+        ).hexdigest()
 
-        # Verify webhook signature
-        if webhook_secret:
-            expected_signature = hmac.new(
-                webhook_secret.encode('utf-8'),
-                webhook_body.encode('utf-8'),
-                hashlib.sha256
-            ).hexdigest()
-
-            if not hmac.compare_digest(expected_signature, webhook_signature):
-                return api_error('Invalid webhook signature', status_code=status.HTTP_400_BAD_REQUEST)
+        if not hmac.compare_digest(expected_signature, webhook_signature):
+            return api_error('Invalid webhook signature', status_code=status.HTTP_400_BAD_REQUEST)
 
         event = request.data.get('event', '')
         payload = request.data.get('payload', {})
@@ -576,45 +575,33 @@ class RazorpayWebhookView(APIView):
         razorpay_order_id = payment_entity.get('order_id')
         razorpay_payment_id = payment_entity.get('id')
 
-        payment = PaymentHistory.objects.filter(
-            razorpay_order_id=razorpay_order_id,
-            razorpay_payment_id=razorpay_payment_id
-        ).first()
-
-        if not payment:
-            payment = PaymentHistory.objects.filter(
-                razorpay_order_id=razorpay_order_id,
-                status='initiated'
-            ).first()
-
-        if not payment:
-            order = Order.objects.filter(razorpay_order_id=razorpay_order_id).first()
-            if order:
-                payment = PaymentHistory(
-                    order=order,
-                    user=order.user,
-                    razorpay_order_id=razorpay_order_id,
-                    amount=order.total_amount,
-                )
-
-        if payment:
-            payment.status = 'success'
-            payment.razorpay_payment_id = razorpay_payment_id
-            payment.payment_method = payment_entity.get('method')
-            payment.gateway_response = payment_entity
-            payment.completed_at = timezone.now()
-            payment.save()
+        if not razorpay_order_id:
+            return
 
         order = Order.objects.filter(razorpay_order_id=razorpay_order_id).first()
-        if order:
-            fulfill_paid_order(order, razorpay_payment_id)
+        if not order:
+            return
+
+        payment = _get_or_init_payment_history(order, razorpay_order_id, razorpay_payment_id)
+        payment.status = 'success'
+        payment.razorpay_payment_id = razorpay_payment_id
+        payment.payment_method = payment_entity.get('method')
+        payment.gateway_response = payment_entity
+        payment.completed_at = timezone.now()
+        payment.save()
+
+        fulfill_paid_order(order, razorpay_payment_id)
 
     @transaction.atomic
     def _handle_payment_failed(self, payload):
         payment_entity = payload.get('payment', {}).get('entity', {})
         razorpay_order_id = payment_entity.get('order_id')
         razorpay_payment_id = payment_entity.get('id')
-        error = payment_entity.get('error_description', 'Payment failed')
+        error = (
+            payment_entity.get('error_description')
+            or payment_entity.get('error_reason')
+            or 'Payment failed'
+        )
 
         if not razorpay_order_id:
             return

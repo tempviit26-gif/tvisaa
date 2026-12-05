@@ -3,6 +3,7 @@ import logging
 
 import resend
 from django.conf import settings
+from django.utils.html import escape
 
 logger = logging.getLogger('apps.notifications')
 
@@ -31,6 +32,32 @@ ORDER_EMAIL_TEMPLATES = {
 }
 
 
+def _send_resend_email(*, to, subject, html_body, log_context=''):
+    """Send an HTML email via the Resend SDK using configured credentials."""
+    api_key = getattr(settings, 'RESEND_API_KEY', None)
+    if not api_key and hasattr(settings, 'ANYMAIL'):
+        api_key = settings.ANYMAIL.get('RESEND_API_KEY', '')
+    if not api_key:
+        logger.error(f'RESEND_API_KEY is not configured — {log_context or "email"} not sent')
+        return False
+
+    resend.api_key = api_key
+    try:
+        params = {
+            'from': getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@xiphora.tech'),
+            'to': to,
+            'subject': subject,
+            'html': html_body,
+        }
+        result = resend.Emails.send(params)
+        email_id = result.get('id') if isinstance(result, dict) else getattr(result, 'id', '')
+        logger.info(f'Email sent via Resend ({log_context}) | id: {email_id}')
+        return True
+    except Exception as e:
+        logger.error(f'Resend email failed ({log_context}): {e}')
+        return False
+
+
 def send_order_email(template, order, user):
     """Send a transactional email via the Resend SDK for order status events."""
     if not user.email:
@@ -47,31 +74,12 @@ def send_order_email(template, order, user):
     subject = f'{status_label} - Order #{order_ref}'
     html_body = _build_order_email(order, user, status_label, intro)
 
-    api_key = getattr(settings, 'RESEND_API_KEY', None)
-    if not api_key and hasattr(settings, 'ANYMAIL'):
-        api_key = settings.ANYMAIL.get('RESEND_API_KEY', '')
-    if not api_key:
-        logger.error('RESEND_API_KEY is not configured — email not sent')
-        return False
-
-    resend.api_key = api_key
-
-    try:
-        params = {
-            'from': settings.DEFAULT_FROM_EMAIL,
-            'to': [user.email],
-            'subject': subject,
-            'html': html_body,
-        }
-        result = resend.Emails.send(params)
-        email_id = result.get('id') if isinstance(result, dict) else getattr(result, 'id', '')
-        logger.info(
-            f'Email sent via Resend to {user.email} — template: {template} | id: {email_id}'
-        )
-        return True
-    except Exception as e:
-        logger.error(f'Resend email failed for {user.email}: {e}')
-        return False
+    return _send_resend_email(
+        to=[user.email],
+        subject=subject,
+        html_body=html_body,
+        log_context=f'to={user.email} template={template}',
+    )
 
 
 def _build_order_email(order, user, status_label, intro):
@@ -79,11 +87,11 @@ def _build_order_email(order, user, status_label, intro):
     # Build items rows
     items_html = ''
     for item in order.items.select_related('variant__product').all():
-        product_name = item.variant.product.name if item.variant else 'Deleted Product'
+        product_name = escape(item.variant.product.name if item.variant else 'Deleted Product')
         metal_type = item.variant.metal_type if item.variant else ''
         size = item.variant.size if item.variant and item.variant.size else ''
         detail_parts = [p for p in [metal_type, ('Size ' + size) if size else ''] if p]
-        detail = ' | '.join(detail_parts)
+        detail = escape(' | '.join(detail_parts))
         line_total = '{:,.2f}'.format(item.line_total)
         items_html += (
             '<tr>'
@@ -105,9 +113,9 @@ def _build_order_email(order, user, status_label, intro):
     address = order.address
     if address:
         addr_html = (
-            str(address.full_name) + '<br>'
-            + str(address.street) + '<br>'
-            + str(address.city) + ', ' + str(address.state) + ' - ' + str(address.pincode)
+            escape(str(address.full_name)) + '<br>'
+            + escape(str(address.street)) + '<br>'
+            + escape(str(address.city)) + ', ' + escape(str(address.state)) + ' - ' + escape(str(address.pincode))
         )
         address_section = (
             '<div style="background:#fff;padding:16px;border-radius:8px;'
@@ -119,7 +127,8 @@ def _build_order_email(order, user, status_label, intro):
             + '</p></div>'
         )
 
-    store_name = getattr(settings, 'STORE_NAME', 'Lumiere Jewels')
+    store_name = escape(getattr(settings, 'STORE_NAME', 'Lumiere Jewels'))
+    user_name = escape(getattr(user, 'name', '') or '')
     order_ref = str(order.id)[:8].upper()
     subtotal = '{:,.2f}'.format(order.subtotal_amount)
     total = '{:,.2f}'.format(order.total_amount)
@@ -145,9 +154,9 @@ def _build_order_email(order, user, status_label, intro):
 
         # Body
         '<div style="padding:32px 24px;">'
-        '<h2 style="color:#8B1D52;margin-top:0;font-size:22px;">' + status_label + '</h2>'
-        '<p style="color:#1A0A10;font-size:16px;">Hello ' + user.name + ',</p>'
-        '<p style="color:#1A0A10;font-size:15px;">' + intro + '</p>'
+        '<h2 style="color:#8B1D52;margin-top:0;font-size:22px;">' + escape(status_label) + '</h2>'
+        '<p style="color:#1A0A10;font-size:16px;">Hello ' + user_name + ',</p>'
+        '<p style="color:#1A0A10;font-size:15px;">' + escape(intro) + '</p>'
         '<p style="color:#1A0A10;">Order reference: '
         '<strong style="color:#8B1D52;">#' + order_ref + '</strong></p>'
 
@@ -172,7 +181,7 @@ def _build_order_email(order, user, status_label, intro):
         + address_section
         
         + '<div style="text-align:center;margin-top:24px;">'
-        + '<a href="' + getattr(settings, 'FRONTEND_URL', 'http://localhost:3000') + '/account/orders/' + str(order.id) + '" style="background:#8B1D52;color:#fff;text-decoration:none;padding:12px 24px;border-radius:4px;font-weight:bold;display:inline-block;">View Your Order</a>'
+        + '<a href="' + escape(getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')) + '/account/orders/' + str(order.id) + '" style="background:#8B1D52;color:#fff;text-decoration:none;padding:12px 24px;border-radius:4px;font-weight:bold;display:inline-block;">View Your Order</a>'
         + '</div>' 
 
         + '</div>'
@@ -190,130 +199,91 @@ def _build_order_email(order, user, status_label, intro):
     return html
 
 
-def send_admin_order_email(order, user):
-    """Send an email to the admin when an order is successfully placed."""
-    order_ref = str(order.id)[:8].upper()
-    subject = f'New Order Placed - #{order_ref}'
-    
+def _get_admin_order_url(order):
     from django.urls import reverse
+
     try:
         admin_path = reverse('admin:orders_order_change', args=[order.id])
     except Exception:
         admin_path = f"/admin/orders/order/{order.id}/change/"
-        
+
     backend_url = getattr(settings, 'BACKEND_URL', 'http://localhost:8000')
-    admin_link = f"{backend_url.rstrip('/')}{admin_path}"
-    
-    payment_type = "Cash on Delivery (COD)" if order.shipping_charge > 0 else "Online Payment"
-    
+    return f"{backend_url.rstrip('/')}{admin_path}"
+
+
+def _render_admin_items_html(order):
     items_html = ''
     for item in order.items.select_related('variant__product').all():
-        product_name = item.variant.product.name if item.variant else 'Deleted Product'
+        product_name = escape(item.variant.product.name if item.variant else 'Deleted Product')
         metal_type = item.variant.metal_type if item.variant else ''
         size = item.variant.size if item.variant and item.variant.size else ''
         detail_parts = [p for p in [metal_type, ('Size ' + size) if size else ''] if p]
-        detail = ' | '.join(detail_parts)
-        items_html += f'<li>{product_name} {("("+detail+")") if detail else ""} x {item.quantity} (INR {item.line_total})</li>'
-        
+        detail = escape(' | '.join(detail_parts))
+        items_html += (
+            f'<li>{product_name} {("(" + detail + ")") if detail else ""} '
+            f'x {item.quantity} (INR {item.line_total})</li>'
+        )
+    return items_html
+
+
+def send_admin_order_email(order, user):
+    """Send an email to the admin when an order is successfully placed."""
+    order_ref = str(order.id)[:8].upper()
+    subject = f'New Order Placed - #{order_ref}'
+    admin_link = _get_admin_order_url(order)
+    payment_type = "Cash on Delivery (COD)" if order.shipping_charge > 0 else "Online Payment"
+    items_html = _render_admin_items_html(order)
+
     html_body = f"""
     <h2>New Order Placed</h2>
     <p><strong>Order ID:</strong> {order.id}</p>
-    <p><strong>Customer:</strong> {user.name} ({user.email})</p>
+    <p><strong>Customer:</strong> {escape(getattr(user, 'name', '') or '')} ({escape(getattr(user, 'email', '') or '')})</p>
     <p><strong>Payment Type:</strong> {payment_type}</p>
-    <p><strong>Payment Status:</strong> {order.get_status_display()}</p>
+    <p><strong>Payment Status:</strong> {escape(order.get_status_display())}</p>
     <p><strong>Total Amount:</strong> INR {order.total_amount}</p>
     <h3>Items Ordered:</h3>
     <ul>{items_html}</ul>
-    <p><a href="{admin_link}">View Order in Admin Panel</a></p>
+    <p><a href="{escape(admin_link)}">View Order in Admin Panel</a></p>
     """
-    
-    api_key = getattr(settings, 'RESEND_API_KEY', None)
-    if not api_key and hasattr(settings, 'ANYMAIL'):
-        api_key = settings.ANYMAIL.get('RESEND_API_KEY', '')
-    if not api_key:
-        return False
 
-    import resend
-    resend.api_key = api_key
-
-    try:
-        params = {
-            'from': getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@xiphora.tech'),
-            'to': ['tvisaasupport@gmail.com'],
-            'subject': subject,
-            'html': html_body,
-        }
-        resend.Emails.send(params)
-        return True
-    except Exception as e:
-        import logging
-        logger = logging.getLogger('apps.notifications')
-        logger.error(f'Admin order email failed: {e}')
-        return False
+    return _send_resend_email(
+        to=['tvisaasupport@gmail.com'],
+        subject=subject,
+        html_body=html_body,
+        log_context=f'admin new order #{order_ref}',
+    )
 
 
 def send_admin_attention_email(order, reason=''):
     """Alert admin when an order requires manual intervention (e.g. late capture)."""
     order_ref = str(order.id)[:8].upper()
     subject = f'[ACTION REQUIRED] Order #{order_ref} Needs Attention'
-
-    from django.urls import reverse
-    try:
-        admin_path = reverse('admin:orders_order_change', args=[order.id])
-    except Exception:
-        admin_path = f"/admin/orders/order/{order.id}/change/"
-
-    backend_url = getattr(settings, 'BACKEND_URL', 'http://localhost:8000')
-    admin_link = f"{backend_url.rstrip('/')}{admin_path}"
+    admin_link = _get_admin_order_url(order)
 
     user = order.user
-    customer_name = getattr(user, 'name', '') or ''
-    customer_email = getattr(user, 'email', '') or ''
-
-    items_html = ''
-    for item in order.items.select_related('variant__product').all():
-        product_name = item.variant.product.name if item.variant else 'Deleted Product'
-        metal_type = item.variant.metal_type if item.variant else ''
-        size = item.variant.size if item.variant and item.variant.size else ''
-        detail_parts = [p for p in [metal_type, ('Size ' + size) if size else ''] if p]
-        detail = ' | '.join(detail_parts)
-        items_html += f'<li>{product_name} {("(" + detail + ")") if detail else ""} x {item.quantity} (INR {item.line_total})</li>'
+    customer_name = escape(getattr(user, 'name', '') or '')
+    customer_email = escape(getattr(user, 'email', '') or '')
+    items_html = _render_admin_items_html(order)
 
     html_body = f"""
     <h2 style="color:#c0392b;">Order Needs Attention</h2>
-    <p><strong>Reason:</strong> {reason or 'Manual review required'}</p>
+    <p><strong>Reason:</strong> {escape(reason or 'Manual review required')}</p>
     <p><strong>Order ID:</strong> {order.id}</p>
     <p><strong>Customer:</strong> {customer_name} ({customer_email})</p>
-    <p><strong>Status:</strong> {order.get_status_display()}</p>
-    <p><strong>Cancel Reason:</strong> {order.cancel_reason or 'N/A'}</p>
+    <p><strong>Status:</strong> {escape(order.get_status_display())}</p>
+    <p><strong>Cancel Reason:</strong> {escape(order.cancel_reason or 'N/A')}</p>
     <p><strong>Stock Reserved:</strong> {order.stock_reserved}</p>
-    <p><strong>Razorpay Order ID:</strong> {order.razorpay_order_id or 'N/A'}</p>
-    <p><strong>Razorpay Payment ID:</strong> {order.razorpay_payment_id or 'N/A'}</p>
+    <p><strong>Razorpay Order ID:</strong> {escape(order.razorpay_order_id or 'N/A')}</p>
+    <p><strong>Razorpay Payment ID:</strong> {escape(order.razorpay_payment_id or 'N/A')}</p>
     <p><strong>Total Amount:</strong> INR {order.total_amount}</p>
     <h3>Items:</h3>
     <ul>{items_html}</ul>
-    <p><a href="{admin_link}">Review Order in Admin Panel</a></p>
+    <p><a href="{escape(admin_link)}">Review Order in Admin Panel</a></p>
     """
 
-    api_key = getattr(settings, 'RESEND_API_KEY', None)
-    if not api_key and hasattr(settings, 'ANYMAIL'):
-        api_key = settings.ANYMAIL.get('RESEND_API_KEY', '')
-    if not api_key:
-        logger.error('RESEND_API_KEY is not configured — admin attention email not sent')
-        return False
-
-    resend.api_key = api_key
-
-    try:
-        params = {
-            'from': getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@xiphora.tech'),
-            'to': ['tvisaasupport@gmail.com'],
-            'subject': subject,
-            'html': html_body,
-        }
-        resend.Emails.send(params)
-        logger.info(f'Admin attention email sent for order #{order_ref}: {reason}')
-        return True
-    except Exception as e:
-        logger.error(f'Admin attention email failed for order #{order_ref}: {e}')
-        return False
+    return _send_resend_email(
+        to=['tvisaasupport@gmail.com'],
+        subject=subject,
+        html_body=html_body,
+        log_context=f'admin attention #{order_ref}: {reason}',
+    )

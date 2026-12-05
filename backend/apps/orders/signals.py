@@ -43,8 +43,7 @@ def handle_status_change(sender, instance, created, **kwargs):
         past_confirmed = OrderStatusHistory.objects.filter(
             order_id=order_id,
             status__in=['payment_received', 'preparing'],
-            created_at__lt=instance.created_at,
-        ).exists()
+        ).exclude(pk=instance.pk).exists()
         notify_admin = not past_confirmed
 
     def _dispatch_emails(

@@ -36,6 +36,8 @@ def reserve_stock(items, *, order=None, actor=None, reason='sale'):
     """Atomically reserve stock for each item, sorted by variant_id to avoid deadlocks."""
     sorted_items = sorted(items, key=lambda item: str(item.variant_id or ''))
     for item in sorted_items:
+        if item.quantity <= 0:
+            raise ValueError(f'Stock quantity must be positive, got {item.quantity}')
         if not item.variant_id:
             raise OutOfStockError(variant_id=None, product_name='Deleted Product')
 
@@ -72,6 +74,8 @@ def release_stock(items, *, order=None, actor=None, reason='cancel'):
     """Atomically release reserved stock for each item and record StockMovement."""
     sorted_items = sorted(items, key=lambda item: str(item.variant_id or ''))
     for item in sorted_items:
+        if item.quantity <= 0:
+            raise ValueError(f'Stock quantity must be positive, got {item.quantity}')
         if not item.variant_id:
             continue
 
